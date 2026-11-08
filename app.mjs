@@ -18,6 +18,7 @@ import { createIntegrations } from './integrations.mjs';
 import { createArtifacts, scopedFile } from './artifacts.mjs';
 import { createReview } from './review.mjs';
 import { createJobs } from './jobs.mjs';
+import { usage } from './usage.mjs';
 import { jobDiff, mergeJob, commitJob, draftCommit } from './worktree-merge.mjs';
 import { processIdentity, runnerAlive } from './process-identity.mjs';
 import { createDeployments } from './deployments.mjs';
@@ -1065,6 +1066,7 @@ createServer(async (req, res) => {
       const t = loadThread(id); t.title = name; saveThread(t);
       return json(res, 200, {});
     }
+    if (p === '/api/usage') return json(res, 200, usage());
     if (p === '/api/threads') return json(res, 200, listThreads());
     if (p.startsWith('/api/thread/')) {
       const id = p.slice(12);
