@@ -11,6 +11,8 @@
  el('bnew').onclick=async()=>{await run('new');el('burl').focus();};
  el('btake').onclick=()=>run(el('btake').dataset.manual==='true'?'resume':'takeover');
  el('bnav').onsubmit=e=>{e.preventDefault();let url=el('burl').value.trim();if(!/^https?:\/\//i.test(url))url='https://'+url;run('navigate',{url});};
+ el('bdesign').hidden=false;
+ el('bdesign').onclick=async()=>{el('bstatus').textContent='设计模式：点网页上的一个元素（Esc 取消）';const r=await run('designPick');el('bstatus').textContent='';if(!r)return;const i=el('input');i.value+=(i.value?'\n\n':'')+`请修改这个元素（${r.url}）\n选择器：${r.selector}\n样式：${Object.entries(r.styles).map(([k,v])=>k+': '+v).join('; ')}\nHTML：\n${r.html}\n\n要改成：`;i.dispatchEvent(new Event('input'));i.focus();};
  el('bback').onclick=()=>run('back');el('breload').onclick=()=>run('reload');
  async function layout(){
   if(!open)return;

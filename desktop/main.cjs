@@ -27,6 +27,14 @@ function addTab(url='about:blank'){
  wc.on('destroyed',()=>{tabs.delete(wc.id);if(active===wc.id)active=[...tabs.keys()].at(-1);layout();emit();});
  wc.loadURL(url).catch(()=>{});return wc.id;
 }
+// Design Mode (like Orca's): the user clicks an element in the active tab; its selector, HTML and key styles come back.
+const DESIGN_PICK=`new Promise(done=>{const box=document.createElement('div');box.style.cssText='position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #e5484d;background:rgba(229,72,77,.12);transition:all .05s';document.documentElement.append(box);
+let cur=null;const sel=e=>{if(e.id)return '#'+CSS.escape(e.id);const p=[];for(let n=e;n&&n.nodeType===1&&p.length<5;n=n.parentElement){let s=n.localName;if(n.classList.length)s+='.'+[...n.classList].slice(0,2).map(c=>CSS.escape(c)).join('.');const sib=n.parentElement?[...n.parentElement.children].filter(x=>x.localName===n.localName):[];if(sib.length>1)s+=':nth-of-type('+(sib.indexOf(n)+1)+')';p.unshift(s);if(n.id)break;}return p.join(' > ');};
+const move=e=>{cur=e.target;const r=cur.getBoundingClientRect();Object.assign(box.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});};
+const end=v=>{removeEventListener('mousemove',move,true);removeEventListener('click',click,true);removeEventListener('keydown',key,true);box.remove();done(v);};
+const click=e=>{e.preventDefault();e.stopPropagation();cur=e.target;const c=getComputedStyle(cur),keys=['display','position','width','height','margin','padding','color','background-color','font-family','font-size','font-weight','line-height','border','border-radius','gap','flex-direction','justify-content','align-items','grid-template-columns','box-shadow'];
+end({url:location.href,selector:sel(cur),html:cur.outerHTML.slice(0,4000),styles:Object.fromEntries(keys.map(k=>[k,c.getPropertyValue(k)]).filter(([,v])=>v&&v!=='none'&&v!=='normal'&&v!=='0px'))});};
+const key=e=>{if(e.key==='Escape')end(null);};addEventListener('mousemove',move,true);addEventListener('click',click,true);addEventListener('keydown',key,true);})`;
 async function action(name,args={}){
  const wc=tabs.get(active)?.webContents;
  switch(name){
@@ -51,6 +59,7 @@ async function action(name,args={}){
  case 'reload':wc?.reload();return state();
  case 'resume':manual=false;await fetch(base+'/api/browser/panel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'resume'})});emit();return state();
  case 'takeover':await controlUser(true);return state();
+ case 'designPick':if(!wc)throw new Error('先打开一个网页');return await wc.executeJavaScript(DESIGN_PICK,true);
  case 'pickFolder':return (await dialog.showOpenDialog(win,{properties:['openDirectory']})).filePaths[0]||null;
  default:throw new Error('Unknown desktop operation');
  }
