@@ -108,7 +108,8 @@
   async function refreshJobs(){
     if(!$('#wbjobs'))return;const {jobs}=await api('jobs');if(!$('#wbjobs'))return;
     const expanded=new Set([...$('#wbjobs').querySelectorAll('details[open]')].map(e=>e.dataset.detail));
-    $('#wbjobs').innerHTML=jobs.slice().reverse().map(j=>`<article><b>${esc(j.title)} · ${labels[j.status]||esc(j.status)}</b><small>${esc(j.dir)} · 第 ${j.attempt||1} 轮 · ${j.environment==='docker'?'Docker 命令环境':'本机执行'}</small>
+    const chats=jobs.filter(j=>j.childThread&&!terminal(j.status)||j.childThread&&Date.now()-Date.parse(j.updated||0)<36e5).map(j=>j.childThread);
+    $('#wbjobs').innerHTML=(chats.length>1?`<button id="wbsplit">并排查看 ${Math.min(4,chats.length)} 个任务对话</button>`:'')+jobs.slice().reverse().map(j=>`<article><b>${esc(j.title)} · ${labels[j.status]||esc(j.status)}</b><small>${esc(j.dir)} · 第 ${j.attempt||1} 轮 · ${j.environment==='docker'?'Docker 命令环境':'本机执行'}</small>
       ${j.error?`<p>${esc(j.error)}</p>`:''}${j.environmentError?`<p>${esc(j.environmentError)}</p>`:''}
       ${j.checkpoint?`<details data-detail="${esc(j.id)}-checkpoint"><summary>检查点 · ${esc(j.checkpoint.at)}</summary><pre>${esc(j.checkpoint.text||'上下文已保存在任务对话')}</pre></details>`:''}
       ${j.result?`<details data-detail="${esc(j.id)}-result"><summary>任务结果</summary><pre>${esc(j.result)}</pre></details>`:''}
@@ -122,6 +123,7 @@
     $('#wbjobs').onclick=action(async e=>{
       const b=e.target.closest('button');if(!b)return;b.disabled=true;
       try{
+        if(b.id==='wbsplit'){window.powerSplit(chats.slice(-4));return;}
         if(b.dataset.jobChat){await window.powerOpenThread(b.dataset.jobChat);return;}
         const jid=b.dataset.jobDiff||b.dataset.jobDraft||b.dataset.jobMerge,out=jid&&document.getElementById('wbjobout-'+jid);
         if(b.dataset.jobDiff){const d=await api('jobs',{action:'diff',id:jid});out.innerHTML=`<pre class="wbdiff">${esc(d.text||'没有改动。')}</pre>`;return;}

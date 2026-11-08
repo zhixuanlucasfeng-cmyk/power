@@ -260,6 +260,13 @@
   #usage i {height:5px;border-radius:3px;overflow:hidden;background:color-mix(in srgb,currentColor 15%,transparent);}
   #usage b {display:block;height:100%;background:#3a9a5b;} #usage b.hot {background:#d6402b;}
   #usage em {font-style:normal;text-align:right;font-variant-numeric:tabular-nums;}
+  /* Split-view pane: one conversation per iframe, no sidebar (Orca-style split panes). */
+  body.pane { grid-template-columns:minmax(0,1fr) !important; }
+  body.pane > aside, body.pane #workbench, body.pane #browsert, body.pane #memt, body.pane #pactt, body.pane #theme-toggle, body.pane #agent-switch, body.pane #new, body.pane #dir { display:none !important; }
+  #splitview { position:fixed; inset:0; z-index:9000; display:flex; flex-direction:column; background:#141313; }
+  #splitview header { display:flex; justify-content:space-between; align-items:center; padding:6px 12px; color:#eee; font:13px system-ui; }
+  #splitview .cols { flex:1; display:grid; gap:2px; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); }
+  #splitview iframe { width:100%; height:100%; border:0; background:#fff; }
 </style>
 <style id="chainsaw-skin" media="not all">
   /* ── Chainsaw Man skin: charcoal + blood red + Pochita orange, rough print grain, no glossy gradients. ── */
@@ -1576,6 +1583,9 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
   const meter=(l,w)=>w?`<div class="meter" title="${resetIn(w.resetsAt)}"><span>${l}</span><i><b style="width:${Math.min(100,w.usedPercent)}%" class="${w.usedPercent>=80?'hot':''}"></b></i><em>${Math.round(w.usedPercent)}%</em></div>`:'';
   const loadUsage=()=>fetch('/api/usage').then(r=>r.json()).then(u=>{const c=u.claude,x=u.codex;document.querySelector('#usage').innerHTML=(c.error?'':meter('Claude 5h',c.fiveHour)+meter('Claude 周',c.week))+(x.error?'':meter('Codex 周',x.primary));}).catch(()=>{});
   loadUsage();setInterval(loadUsage,60000);
+  { const pane=new URLSearchParams(location.search).get('pane'); if(pane){document.body.classList.add('pane');open(pane);} }
+  // Open up to four conversations side by side.
+  window.powerSplit=(ids)=>{document.querySelector('#splitview')?.remove();const v=document.createElement('div');v.id='splitview';v.innerHTML=`<header><b>并排查看 · ${ids.length} 个对话</b><button id="splitclose">关闭 ✕</button></header><div class="cols">${ids.slice(0,4).map(id=>`<iframe src="/?pane=${encodeURIComponent(id)}" title="对话"></iframe>`).join('')}</div>`;document.body.append(v);v.querySelector('#splitclose').onclick=()=>v.remove();};
   setInterval(loadThreads, 4000);
   setInterval(pollApprovals, 2000);
   setInterval(pollQuestions, 1000); pollQuestions();
