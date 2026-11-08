@@ -97,10 +97,11 @@
       <label>构建 / 测试环境<select id="wbenvironment"><option value="host">本机（无进程隔离）</option><option value="docker">Docker 独立开发环境</option></select></label>
       <p class="dim">Docker：Node.js 22 · 2 CPU · 2 GB · 独立目录与本地预览端口。首次使用下载镜像。仅 workspace 工具的命令在容器内；模型 CLI、浏览器等工具仍在本机。容器可访问网络，不挂载模型凭据。</p>
       <p id="wbdockerstatus">正在检测 Docker…</p><button type="button" id="wbdockercheck">刷新环境状态</button>
-      ${[0,1,2].map(i=>`<label>任务 ${i+1}<select id="wbjobchar${i}">${d.characters.map(x=>`<option value="${esc(x.id)}" ${x.id===c.char?'selected':''}>${esc(x.name)}</option>`).join('')}</select><textarea id="wbjobprompt${i}" ${i===0?'required':''} placeholder="任务目标、负责文件和完成标准"></textarea></label>`).join('')}<button id="wbjobsubmit">启动任务</button></form></details><div id="wbworkspace"></div>`;
+      ${[0,1,2].map(i=>`<label>任务 ${i+1}<select id="wbjobchar${i}">${d.characters.map(x=>`<option value="${esc(x.id)}" ${x.id===c.char?'selected':''}>${esc(x.name)}</option>`).join('')}</select><textarea id="wbjobprompt${i}" ${i===0?'required':''} placeholder="任务目标、负责文件和完成标准"></textarea></label>`).join('')}<button type="button" id="wbjobsame">任务 1 复制给全部（并行比较）</button> <button id="wbjobsubmit">启动任务</button></form></details><div id="wbworkspace"></div>`;
     const check=async()=>{const d=await api('workspaces');if($('#wbdockerstatus'))$('#wbdockerstatus').textContent=d.ready?'Docker 已就绪':d.error;};
     $('#wbdockercheck').onclick=action(check);check().catch(e=>status(e.message));
     $('#wbenvironment').onchange=()=>{const docker=$('#wbenvironment').value==='docker';if(docker)$('#wbisolate').checked=true;$('#wbisolate').disabled=docker;};
+    $('#wbjobsame').onclick=()=>{for(const i of [1,2])$('#wbjobprompt'+i).value=$('#wbjobprompt0').value;};
     $('#wbjobform').onsubmit=action(async e=>{e.preventDefault();const button=$('#wbjobsubmit');button.disabled=true;try{const tasks=[0,1,2].map(i=>({char:$('#wbjobchar'+i).value,prompt:$('#wbjobprompt'+i).value.trim()})).filter(t=>t.prompt);await api('jobs',{dir:$('#wbjobdir').value,parent:c.parent,tasks,isolate:$('#wbisolate').checked,environment:$('#wbenvironment').value});$('#wbnewtask').open=false;await refreshJobs();}finally{button.disabled=false;}});
     await refreshJobs();
   }
@@ -116,12 +117,16 @@
       ${!terminal(j.status)?`<button data-cancel-job="${esc(j.id)}">停止任务</button>`:''}
       ${!j.team&&['interrupted','failed','cancelled'].includes(j.status)&&!j.removed?`<button data-resume-job="${esc(j.id)}" ${j.busy?'disabled':''}>${j.busy?'正在结束上一轮…':'检查后继续任务'}</button>`:''}
       ${j.environment==='docker'&&j.worktree?`<button data-job-env="${esc(j.id)}">开发环境 / 命令</button>`:''}
-      ${j.worktree?`<button data-review-dir="${esc(j.worktree)}">审查改动</button> ${!j.team&&terminal(j.status)?`<button data-remove-worktree="${esc(j.id)}" ${j.busy?'disabled':''}>移除干净工作目录</button>`:''}`:''}</article>`).join('')||'<p>暂无后台任务。</p>';
+      ${j.worktree&&terminal(j.status)&&!j.team&&!j.removed?`<button data-job-diff="${esc(j.id)}">比较改动</button> <button data-job-draft="${esc(j.id)}">草拟提交 / PR</button> <button data-job-merge="${esc(j.id)}">合并到主目录</button><div class="wbjobout" id="wbjobout-${esc(j.id)}"></div>`:''}${j.worktree?`<button data-review-dir="${esc(j.worktree)}">审查改动</button> ${!j.team&&terminal(j.status)?`<button data-remove-worktree="${esc(j.id)}" ${j.busy?'disabled':''}>移除干净工作目录</button>`:''}`:''}</article>`).join('')||'<p>暂无后台任务。</p>';
     for(const detail of $('#wbjobs').querySelectorAll('details'))detail.open=expanded.has(detail.dataset.detail);
     $('#wbjobs').onclick=action(async e=>{
       const b=e.target.closest('button');if(!b)return;b.disabled=true;
       try{
         if(b.dataset.jobChat){await window.powerOpenThread(b.dataset.jobChat);return;}
+        const jid=b.dataset.jobDiff||b.dataset.jobDraft||b.dataset.jobMerge,out=jid&&document.getElementById('wbjobout-'+jid);
+        if(b.dataset.jobDiff){const d=await api('jobs',{action:'diff',id:jid});out.innerHTML=`<pre class="wbdiff">${esc(d.text||'没有改动。')}</pre>`;return;}
+        if(b.dataset.jobDraft){out.innerHTML='<p class="dim">让 Haiku 根据改动起草…</p>';const d=await api('jobs',{action:'draft',id:jid});out.innerHTML=`<label>提交信息<textarea class="wbjobmsg" rows="5">${esc(d.subject+'\n\n'+d.body)}</textarea></label><label>PR 草稿<textarea rows="6" readonly>${esc(d.prTitle+'\n\n'+d.prBody)}</textarea></label>`;return;}
+        if(b.dataset.jobMerge){if(!confirm('提交这个任务的改动，并合并到主目录的当前分支？'))return;const d=await api('jobs',{action:'merge',id:jid,message:out.querySelector('.wbjobmsg')?.value});status('已合并到 '+d.repo+'（'+d.commit.slice(0,7)+'）');await refreshJobs();return;}
         if(b.dataset.jobEnv){await showWorkspace(b.dataset.jobEnv);return;}
         if(b.dataset.resumeJob){if(!confirm('继续原任务和对话？请先检查已有结果，避免重复执行已完成的外部操作。'))return;await api('jobs',{action:'resume',id:b.dataset.resumeJob});}
         if(b.dataset.cancelJob)await api('jobs',{action:'cancel',id:b.dataset.cancelJob});

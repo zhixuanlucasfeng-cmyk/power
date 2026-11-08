@@ -18,6 +18,7 @@ import { createIntegrations } from './integrations.mjs';
 import { createArtifacts, scopedFile } from './artifacts.mjs';
 import { createReview } from './review.mjs';
 import { createJobs } from './jobs.mjs';
+import { jobDiff, mergeJob, commitJob, draftCommit } from './worktree-merge.mjs';
 import { processIdentity, runnerAlive } from './process-identity.mjs';
 import { createDeployments } from './deployments.mjs';
 import { createWorkspaces } from './workspaces.mjs';
@@ -813,6 +814,13 @@ createServer(async (req, res) => {
       if(b.action==='workspace')return json(res,200,await jobs.workspace(b.id,b.operation||'status',b));
       if(b.action==='cancel')return json(res,200,jobs.cancel(b.id));
       if(b.action==='remove_worktree')return json(res,200,await jobs.removeWorktree(b.id));
+      if(['diff','draft','commit','merge'].includes(b.action)){ // compare parallel results and merge the winner
+        const j=jobs.list().find(x=>x.id===b.id);if(!j)throw Error('找不到任务');if(j.busy||!['completed','needs_review','answered','failed','blocked','interrupted','cancelled'].includes(j.status))throw Error('任务还在运行，结束后再合并');
+        if(b.action==='diff')return json(res,200,{text:await jobDiff(j)});
+        if(b.action==='draft')return json(res,200,await draftCommit(await jobDiff(j),j.worktree));
+        if(b.action==='commit')return json(res,200,{commit:await commitJob(j,b.message)});
+        return json(res,200,await mergeJob(j,b.message));
+      }
       const allowed=new Set(characters().map(c=>c.id));
       if(!b.tasks?.length || b.tasks.some(t=>!allowed.has(t.char || b.char)))return json(res,400,{error:'请选择有效角色'});
       return json(res,200,await jobs.start({parent:ID_RE.test(b.parent || '')?b.parent:'workbench',dir:b.dir || loadSettings().defaultDir || homedir(),char:b.char,tasks:b.tasks,isolate:b.isolate!==false,environment:b.environment||'host'}));
