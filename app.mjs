@@ -19,6 +19,7 @@ import { createArtifacts, scopedFile } from './artifacts.mjs';
 import { createReview } from './review.mjs';
 import { createJobs } from './jobs.mjs';
 import { usage } from './usage.mjs';
+import * as GH from './github.mjs';
 import { jobDiff, mergeJob, commitJob, draftCommit } from './worktree-merge.mjs';
 import { processIdentity, runnerAlive } from './process-identity.mjs';
 import { createDeployments } from './deployments.mjs';
@@ -802,6 +803,14 @@ createServer(async (req, res) => {
       if(b.action==='resolve')return json(res,200,await review.resolve(dir,b.id,b.resolved));
       if(b.action==='attach_pr')return json(res,200,await review.attach(dir,b.url));
       return json(res,200,await review.snapshot(dir,b.base));
+    }
+    if(p==='/api/github'&&req.method==='GET'){const dir=url.searchParams.get('dir')||loadSettings().defaultDir||homedir();if(!existsSync(dir))throw Error('项目目录不存在');return json(res,200,await GH.overview(dir));}
+    if(p==='/api/github'&&req.method==='POST'){ // issue / failing PR -> background job in its own worktree
+      const b=await readBody(req);if(!existsSync(b.dir||'')||!statSync(b.dir).isDirectory())throw Error('项目目录不存在');
+      if(!characters().some(c=>c.id===b.char))throw Error('请选择有效角色');
+      const t=b.kind==='pr'?await GH.prFixTask(b.dir,b.number):await GH.issueTask(b.dir,b.number);
+      const prompt=t.branch?`First check out the PR branch in your worktree: git fetch origin ${t.branch} && git checkout --detach FETCH_HEAD\n\n${t.prompt}`:t.prompt;
+      return json(res,200,await jobs.start({parent:'workbench',dir:b.dir,char:b.char,tasks:[{char:b.char,prompt}],isolate:true,environment:'host'}));
     }
     if(p==='/api/workspaces' && req.method==='GET')return json(res,200,await workspaces.available());
     if(p==='/api/teams'&&req.method==='GET')return json(res,200,{teams:teams.list(),characters:characters(),tools:TEAM_TOOLS});
