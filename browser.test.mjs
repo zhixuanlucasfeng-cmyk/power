@@ -78,3 +78,13 @@ test('real browser: snapshots, forms, popup tabs, screenshots, cross-turn and pr
   assert.ok(!stored.isError, JSON.stringify(stored));
   assert.match(JSON.stringify(stored), /yes/);
 });
+
+test('Chrome profile selection persists across browser mode changes and rejects path escapes',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'power-chrome-profile-')),browser=createBrowser({home});
+ t.after(async()=>{await browser.close();rmSync(home,{recursive:true,force:true});});
+ await browser.panel('configure',{mode:'extension',chromeProfile:'Profile 4'});
+ assert.equal(createBrowser({home}).status().chromeProfile,'Profile 4');
+ await assert.rejects(browser.panel('configure',{mode:'extension',chromeProfile:'../Other'}),/配置目录/);
+ await browser.panel('configure',{mode:'embedded'});await browser.panel('configure',{mode:'extension'});
+ assert.equal(browser.status().chromeProfile,'Profile 4');
+});

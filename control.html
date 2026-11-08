@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Power"><meta name="theme-color" content="#19191b"><link rel="apple-touch-icon" href="/group-icon.svg">
+<title>Power · 编码控制台</title><link rel="stylesheet" href="/control.css"><script src="/control.js" defer></script>
+</head>
+<body>
+<header><a id="back" href="/" hidden>← Power</a><div><span class="eyebrow">PUBLIC SAFETY / HOST CONTROL</span><h1>Power <span>编码控制台</span></h1></div><span id="connection" role="status">正在连接主机</span><a href="/group">群聊工作室</a></header>
+<main>
+<p class="intro">角色在主机执行，你在这里分配任务、查看过程、批准操作。手机和 iPad 只负责控制与查看。</p>
+<p id="notice" role="status" aria-live="polite" hidden></p>
+<section class="panel" aria-labelledby="crew-heading"><div class="heading"><h2 id="crew-heading">角色行动记录</h2><label>团队<select id="team-select" aria-label="查看团队"></select></label></div><p class="muted">这里同时展示原生团队的行动记录。原有团队沿用原权限；下方新建的编码会话才使用逐次人工审批。</p><p id="team-summary" class="muted"></p><div id="roles" class="roles"></div></section>
+<div class="workspace">
+<aside>
+<section class="panel"><h2>分配编码任务</h2><form id="start-form"><label>角色<select id="character" required></select></label><label>已登记项目<select id="project" required></select></label><label>任务<textarea id="prompt" rows="4" required maxlength="20000" placeholder="描述要实现的功能与验收要求"></textarea></label><label class="check"><input id="loop-enabled" type="checkbox"> 持续执行，直到验收通过（Ralph）</label><fieldset id="loop-fields" hidden><legend>持续任务上限</legend><label>最多轮数<input id="loop-iterations" type="number" min="1" max="50" value="10"></label><label>最长分钟<input id="loop-minutes" type="number" min="1" max="720" value="60"></label><label>验收命令<input id="loop-check" maxlength="2000" placeholder="例如 npm test"></label><p class="muted">每轮修改和验收命令仍需逐次审批。只有验收命令成功才标记完成；达到上限会暂停，可检查后继续。</p></fieldset><label>完成或暂停后通知到 Telegram<select id="telegram-notify"><option value="">不发送</option></select></label><p class="muted">只发送到你已经在群聊工作室配对并启用的聊天；没有选中则只在 Power 内通知。</p><p class="muted">为任务建立独立 Git 工作目录。原项目未提交的改动不会带入；保留原有角色和登录。工具调用逐次审批。</p><button class="primary" type="submit">开始任务</button></form>
+<details id="project-local" hidden><summary>在主机登记项目</summary><form id="project-form"><label>主机上的 Git 项目目录<input id="project-dir" required placeholder="/Users/you/Developer/project"></label><button type="submit">登记项目</button></form></details></section>
+<section class="panel"><h2>任务会话</h2><div id="sessions" class="sessions"></div></section>
+</aside>
+<div class="session-work">
+<section class="panel" aria-labelledby="session-title"><div class="heading"><h2 id="session-title">选择一个任务</h2><button id="stop" class="danger" disabled>停止任务</button></div><p id="session-meta" class="muted"></p><p id="loop-progress" class="muted" hidden></p><div id="loop-checks" hidden></div><p id="session-error" class="error" hidden></p><div id="approvals" aria-live="polite"></div><label class="check"><input type="checkbox" id="follow" checked> 跟随最新日志</label><pre id="logs" tabindex="0" aria-label="任务执行日志">选择已有会话，或分配一个新任务。</pre><form id="resume-form"><label>继续任务<textarea id="resume-prompt" rows="2" maxlength="20000" placeholder="补充要求，或继续中断的任务"></textarea></label><fieldset id="loop-resume" hidden><legend>暂停后调整上限</legend><label>总轮数上限<input id="resume-iterations" type="number" min="1" max="50"></label><label>总分钟上限<input id="resume-minutes" type="number" min="1" max="720"></label></fieldset><button id="resume" disabled>继续这个会话</button></form></section>
+<section class="panel"><div class="heading"><h2>代码差异与 Git</h2><button id="diff-refresh" disabled>读取最新差异</button></div><p id="diff-meta" class="muted">选中任务后读取独立工作目录的实际差异。</p><pre id="diff" tabindex="0" aria-label="代码差异">尚未读取</pre><form id="git-form"><label>提交说明<input id="commit-message" maxlength="500" placeholder="修复了什么，为什么"></label><div class="actions"><button type="button" data-git="commit" disabled>Commit</button><button type="button" data-git="pull" disabled>Pull</button><button type="button" data-git="push" disabled>Push</button></div></form><p class="muted">每次操作都会重新读取差异并请你确认。Git 操作针对该会话的工作目录。</p></section>
+</div></div>
+<section id="remote-local" class="panel" hidden><div class="heading"><h2>连接你的 iPad / 手机</h2><span id="remote-status" class="muted"></span></div><p>登录和编码进程留在这台主机上。启用远程入口将通过 Cloudflare 临时隧道连接此控制台，需要主机已安装 cloudflared。在自己的设备打开链接并输入限时配对码。配对设备可以查看项目、任务与日志，并审批操作。</p><div class="actions"><button id="remote-start">开启公网远程入口</button><button id="remote-stop">关闭远程入口</button><button id="pair">生成配对码</button></div><p id="remote-link"></p><output id="pair-code" aria-live="polite"></output><div id="devices"></div></section>
+<dialog id="git-confirm" aria-labelledby="git-confirm-title"><form method="dialog"><h2 id="git-confirm-title">确认 Git 操作</h2><p id="git-confirm-detail"></p><pre id="git-confirm-diff" tabindex="0" aria-label="本次 Git 操作的差异"></pre><p class="muted">确认仅对当前读取的版本生效；代码变化后需要重新确认。</p><div class="actions"><button value="cancel">取消</button><button id="git-confirm-yes" value="confirm" class="primary">确认执行</button></div></form></dialog>
+</main><footer>POWER · 运行与文件始终位于主机</footer>
+</body></html>

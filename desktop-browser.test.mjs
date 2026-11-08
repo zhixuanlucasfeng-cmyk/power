@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {mkdtempSync,readFileSync,existsSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {createRequire} from 'node:module';import {createServer} from 'node:http';import {createBrowser} from './browser.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {mkdtempSync,readFileSync,existsSync,rmSync,writeFileSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {createRequire} from 'node:module';import {createServer} from 'node:http';import {createBrowser} from './browser.mjs';import {createBrowserPreviews} from './browser-previews.mjs';
 const require=createRequire(import.meta.url);
 test('embedded Chromium shares real tabs with agent tools without exposing the chat renderer',{skip:!process.env.POWER_TEST_DESKTOP,timeout:90000},async t=>{
  const home=mkdtempSync(join(tmpdir(),'power-embedded-test-'));
@@ -17,16 +17,26 @@ test('embedded Chromium shares real tabs with agent tools without exposing the c
  const fill=await browser.call('test','browser_fill_form',{fields:[{target:'input',name:'Name',type:'textbox',value:'Real embedded browser works'}]});assert.ok(!fill.isError,JSON.stringify(fill));
  await browser.call('test','browser_click',{target:'button'});
  assert.match(JSON.stringify(await browser.call('test','browser_snapshot')),/Real embedded browser works/);
- await browser.call('test','browser_tabs',{action:'new'});state=await rpc('targets');assert.equal(state.tabs.length,2);
+ assert.equal(browser.status().manual,false,'Agent click does not seize manual control');
+ await browser.handoff('test');assert.equal(browser.status().manual,true);assert.equal((await rpc('state')).manual,true);
+ await browser.resume('test');assert.equal(browser.status().manual,false);assert.equal((await rpc('state')).manual,false);
+ assert.ok(!(await browser.call('test','assert',{selector:'h1',text:'Real embedded browser works'})).isError);
+ const previews=createBrowserPreviews();t.after(()=>previews.close());const html=join(home,'counter.html');
+ writeFileSync(html,'<output>0</output><button>Add</button><script>let n=0;document.querySelector("button").onclick=()=>document.querySelector("output").textContent=++n;</script>');
+ const preview=await previews.open(html,[home]);await browser.openLocal('test',preview);
+ await browser.call('test','browser_click',{target:'button'});
+ assert.ok(!(await browser.call('test','assert',{selector:'output',text:'1'})).isError);
+ assert.equal((await rpc('state')).tabs[1].url,preview.url,'Visible native tab is the agent-tested HTTP preview');
+ assert.ok(!(await browser.call('test','browser_tabs',{action:'new',url:`http://127.0.0.1:${web.address().port}/new`})).isError);state=await rpc('targets');assert.equal(state.tabs.length,3);
  await browser.call('test','browser_tabs',{action:'select',index:0});state=await rpc('state');assert.equal(state.active,state.tabs[0].id);
- const tabs=await browser.call('test','browser_tabs',{action:'list'});assert.ok(!JSON.stringify(tabs).includes('(2)'),JSON.stringify(tabs));
+ const tabs=await browser.call('test','browser_tabs',{action:'list'});assert.ok(!JSON.stringify(tabs).includes('(3)'),JSON.stringify(tabs));
  browser.release('test');
  await browser.panel('takeover');await browser.panel('new');
- state=await rpc('state');assert.equal(state.tabs.length,3);assert.equal(state.active,state.tabs[2].id,'New panel tab is selected in the native browser');
+ state=await rpc('state');assert.equal(state.tabs.length,4);assert.equal(state.active,state.tabs[3].id,'New panel tab is selected in the native browser');
  const frame=await browser.panel('frame');
  await browser.panel('tab',{id:frame.tabs[0].id});
  assert.equal((await rpc('state')).active,state.tabs[0].id,'Panel selection is visible in the desktop');
  await rpc('select',{id:state.tabs[2].id});
  assert.equal((await browser.panel('frame')).pageId,frame.tabs[2].id,'Panel follows desktop selection');
- await browser.close();assert.equal((await rpc('state')).tabs.length,3,'Disconnect preserves native tabs');
+ await browser.close();assert.equal((await rpc('state')).tabs.length,3,'Disconnect preserves ordinary native tabs and closes protected snapshots');
 });

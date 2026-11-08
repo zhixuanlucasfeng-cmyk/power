@@ -5,25 +5,48 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { connectEmbeddedBrowser } from './embedded-browser.mjs';
-import { connectExistingChrome, extensionInstallURL } from './chrome-connection.mjs';
+import { createChromeConnector, extensionInstallURL } from './chrome-connection.mjs';
 
+const openLocal = Symbol('openLocal');
 export function createBrowser({ home, headless = false, channel, outputDir = join(home, 'browser-output') }) {
   const configFile = join(home, 'browser-connection.json');
-  let mode = 'managed', disconnect, embedded;
-  try { const saved=JSON.parse(readFileSync(configFile,'utf8')).mode;if(['extension','embedded'].includes(saved))mode=saved; } catch {}
+  let mode = 'managed', chromeProfile, disconnect, embedded;
+  try { const saved=JSON.parse(readFileSync(configFile,'utf8'));if(['extension','embedded'].includes(saved.mode))mode=saved.mode;if(typeof saved.chromeProfile==='string'&&/^[a-zA-Z0-9 _-]{1,80}$/.test(saved.chromeProfile))chromeProfile=saved.chromeProfile; } catch {}
+  const chrome=createChromeConnector();
   let connection, context, owner = null, inFlight = 0, releasePending = false;
   let queue = Promise.resolve();
   let activePage, manual = false;
+  const previews = new WeakMap();
   const pageIds = new WeakMap(); let nextPageId = 1;
   const pageId = (p) => { if (!pageIds.has(p)) pageIds.set(p, nextPageId++); return pageIds.get(p); };
   const profile = join(home, 'browser-profile');
   const availableTools = async (client) => (await client.listTools()).tools.filter((t) => t.name !== 'browser_run_code_unsafe');
+  async function ensureContext(signal) {
+        for(const dir of [profile,outputDir]){mkdirSync(dir,{recursive:true,mode:0o700});chmodSync(dir,0o700);}
+        if (!context) {
+          if (mode === 'embedded') { embedded=await connectEmbeddedBrowser(home);context=embedded.context;disconnect=embedded.disconnect; }
+          else if (mode === 'extension') { const attached = await chrome.connect(outputDir,chromeProfile,signal); context = attached.context; disconnect = attached.disconnect; }
+          else {const {chromium}=await import('playwright-core');context=await chromium.launchPersistentContext(profile,{headless,channel:channel??(existsSync('/Applications/Google Chrome.app')?'chrome':'chromium'),viewport:null});}
+          await context.route('**/*', async route => {
+            let page;try{page=route.request().frame().page();}catch{return route.continue();}
+            let ancestor=page;
+            while(ancestor){
+              const preview=previews.get(ancestor);
+              if(preview)return ancestor===page && route.request().url()===preview.url ? route.continue() : route.abort('blockedbyclient');
+              ancestor=await ancestor.opener();
+            }
+            return route.continue();
+          });
+          context.on('page', (page) => { activePage = page; });
+          activePage = context.pages().at(-1);
+          context.once('close', () => { context = null; activePage = null; manual = false; if(mode==='extension')void chrome.close().catch(()=>{}); });
+        }
+        return context;
+  }
   async function connect() {
     if (!connection) connection = (async () => {
       for (const dir of [profile, outputDir]) { mkdirSync(dir, { recursive: true, mode: 0o700 }); chmodSync(dir, 0o700); }
       const { createConnection } = await import('@playwright/mcp');
-      const { chromium } = await import('playwright-core');
-      const launchOptions = { headless, channel: channel ?? (existsSync('/Applications/Google Chrome.app') ? 'chrome' : 'chromium'), viewport: null };
       const server = await createConnection({
         browser: { browserName: 'chromium', userDataDir: profile,
           launchOptions: { headless, channel: channel ?? (existsSync('/Applications/Google Chrome.app') ? 'chrome' : 'chromium') },
@@ -33,17 +56,7 @@ export function createBrowser({ home, headless = false, channel, outputDir = joi
         // live elsewhere. Agent file tools already use those absolute paths.
         allowUnrestrictedFileAccess: true,
         timeouts: { action: 10000, navigation: 45000 },
-      }, async () => {
-        if (!context) {
-          if (mode === 'embedded') { embedded=await connectEmbeddedBrowser(home);context=embedded.context;disconnect=embedded.disconnect; }
-          else if (mode === 'extension') { const attached = await connectExistingChrome(outputDir); context = attached.context; disconnect = attached.disconnect; }
-          else context = await chromium.launchPersistentContext(profile, launchOptions);
-          context.on('page', (page) => { activePage = page; });
-          activePage = context.pages().at(-1);
-          context.once('close', () => { context = null; activePage = null; manual = false; });
-        }
-        return context;
-      });
+      }, () => ensureContext());
       const client = new Client({ name: 'power-browser', version: '1.0.0' }, { capabilities: {} });
       const [a, b] = InMemoryTransport.createLinkedPair();
       await server.connect(b);
@@ -58,9 +71,19 @@ export function createBrowser({ home, headless = false, channel, outputDir = joi
     else { owner = null; releasePending = false; }
   }
   return {
-    status: () => ({ available: true, started: !!context, busy: !!owner, manual, profile: mode === 'managed' ? profile : null, mode, extensionInstallURL }),
+    status: () => ({ available: true, started: !!context, busy: !!owner, manual, connectionState:mode==='extension'?chrome.status():context?'connected':'disconnected', profile: mode === 'managed' ? profile : null, mode, chromeProfile, extensionInstallURL }),
     release,
-    async call(id, action, args = {}) {
+    openLocal(id,preview){return this.call(id,openLocal,preview);},
+    async resume(id){
+      if(owner!==id)throw Error('浏览器控制权已变化，请重新检查当前任务');
+      await embedded?.resume();manual=false;return {manual};
+    },
+    async handoff(id){
+      if(owner!==id)throw Error('浏览器控制权已变化');
+      manual=true;await queue.catch(()=>{});await embedded?.handoff();return {manual};
+    },
+    async call(id, action, args = {}, signal) {
+      if(action==='status')return {content:[{type:'text',text:JSON.stringify(this.status())}]};
       if (action === 'tools') return availableTools((await connect()).client);
       const focusOnly = id === 'ui' && action === 'show';
       if (manual && !focusOnly) throw new Error('用户正在右侧浏览器手动操作。请用 request_user_input 等待用户交还控制权。');
@@ -70,6 +93,8 @@ export function createBrowser({ home, headless = false, channel, outputDir = joi
       const task = queue.catch(() => {}).then(async () => {
         if (manual && !focusOnly) throw new Error('用户已手动接管浏览器');
         if (releasePending && !focusOnly) throw new Error('浏览器任务已取消');
+        if(mode==='extension')await ensureContext(signal);
+        signal?.throwIfAborted();
         const { client } = await connect();
         if (manual && !focusOnly) throw new Error('用户已手动接管浏览器');
         if (releasePending && !focusOnly) throw new Error('浏览器任务已取消');
@@ -79,6 +104,29 @@ export function createBrowser({ home, headless = false, channel, outputDir = joi
         if(embedded){const selected=await embedded.active();if(selected){const index=context.pages().indexOf(selected);await client.callTool({name:'browser_tabs',arguments:{action:'select',index}});activePage=selected;}}
         if (action === 'show' && embedded) {await embedded.select(activePage);return {content:[{type:'text',text:'已打开右侧内置浏览器'}]};}
         if (action === 'show') return client.callTool({ name: 'browser_run_code_unsafe', arguments: { code: 'async (page) => { await page.bringToFront(); return { url: page.url() }; }' } });
+        if(action===openLocal){
+          const created=await client.callTool({name:'browser_tabs',arguments:{action:'new'}});
+          if(created.isError)return created;
+          activePage=embedded?await embedded.active():context.pages().at(-1);
+          previews.set(activePage,args);
+          const result=await client.callTool({name:'browser_navigate',arguments:{url:args.url}});
+          if(embedded)await embedded.select(activePage);
+          return result;
+        }
+        if(action==='assert'){
+          if(typeof args.selector!=='string'||!args.selector||args.selector.length>1000)throw Error('assert 需要 CSS selector');
+          if((typeof args.text==='string')===(typeof args.value==='string'))throw Error('assert 必须指定预期 text 或 value 其中之一');
+          const page=activePage||context?.pages().at(-1);if(!page)throw Error('没有可检查的页面');
+          const locator=page.locator(args.selector);let actual=null,error=null,passed=false;
+          const expected=args.text??args.value;
+          if(expected.length>4000)throw Error('预期值不能超过 4000 字符');
+          for(let i=0;i<20;i++){
+            try{await locator.waitFor({state:'visible',timeout:500});actual=args.text!==undefined?(await locator.innerText({timeout:500})).trim():await locator.inputValue({timeout:500});passed=actual===expected;error=null;}catch(e){error=e.message.slice(0,500);}
+            if(passed)break;await new Promise(r=>setTimeout(r,100));
+          }
+          const evidence={name:typeof args.name==='string'?args.name.slice(0,200):args.selector,url:page.url(),selector:args.selector,expected,actual:actual?.slice(0,16000),passed,error,preview:previews.get(page)};
+          return {content:[{type:'text',text:JSON.stringify(evidence)}],isError:!passed};
+        }
         const tools = await availableTools(client);
         if (!tools.some((t) => t.name === action)) throw new Error('未知浏览器操作。先用 action="tools" 读取操作名称和参数。');
         if (action === 'browser_close' && ['extension','embedded'].includes(mode)) throw new Error('请在 Power 浏览器面板关闭对应标签页，或断开连接。');
@@ -87,7 +135,11 @@ export function createBrowser({ home, headless = false, channel, outputDir = joi
           await context?.close();
           return result;
         }
-        const result = await client.callTool({ name: action, arguments: args }, undefined, { timeout: 90000 });
+        const tabUrl=action==='browser_tabs'&&args.action==='new'?args.url:undefined;
+        const toolArgs=tabUrl?{...args,url:undefined}:args;
+        let result = await client.callTool({ name: action, arguments: toolArgs }, undefined, { timeout: 90000 });
+        // Custom contexts need the page registered before navigating a new tab.
+        if(tabUrl&&!result.isError)result=await client.callTool({name:'browser_navigate',arguments:{url:tabUrl}},undefined,{timeout:90000});
         if (action === 'browser_tabs' && args.action === 'select' && !result.isError) activePage = context?.pages()[args.index] || activePage;
         if(embedded && action==='browser_tabs' && args.action==='new')activePage=await embedded.active();
         if(embedded && activePage && !activePage.isClosed())await embedded.select(activePage);
@@ -100,11 +152,21 @@ export function createBrowser({ home, headless = false, channel, outputDir = joi
     },
     async panel(action, args = {}) {
       if (action === 'status') return this.status();
+      if(action==='reveal'){
+        const task=queue.catch(()=>{}).then(async()=>{
+          if(owner||manual)return {shown:false};
+          const pages=context?.pages()||[],index=pages.findIndex(p=>p.url()===args.url);
+          if(index<0)return {shown:false};
+          const {client}=await connect();await client.callTool({name:'browser_tabs',arguments:{action:'select',index}});
+          activePage=pages[index];if(embedded)await embedded.select(activePage);return {shown:true};
+        });queue=task;return task;
+      }
       if (action === 'configure') {
         if (!['managed','extension','embedded'].includes(args.mode)) throw new Error('未知浏览器模式');
         if (owner || inFlight) throw new Error('浏览器任务正在运行，请先停止任务再切换连接');
-        await this.close(); mode = args.mode;
-        mkdirSync(home, {recursive:true}); writeFileSync(configFile, JSON.stringify({mode}), {mode:0o600});
+        if(args.chromeProfile!==undefined&&(typeof args.chromeProfile!=='string'||!/^[a-zA-Z0-9 _-]{1,80}$/.test(args.chromeProfile)))throw Error('无效 Chrome 配置目录名称');
+        await this.close(); mode = args.mode;if(args.chromeProfile!==undefined)chromeProfile=args.chromeProfile;
+        mkdirSync(home, {recursive:true}); writeFileSync(configFile, JSON.stringify({mode,chromeProfile}), {mode:0o600});
         return this.status();
       }
       if (action === 'disconnect') {
@@ -112,6 +174,7 @@ export function createBrowser({ home, headless = false, channel, outputDir = joi
         await this.close(); return this.status();
       }
       if (action === 'start') {
+        if(mode==='extension')await ensureContext();
         if (!context?.pages().length) { const { client } = await connect(); const result = await client.callTool({ name: 'browser_snapshot', arguments: {} }); if (result.isError) throw new Error('浏览器启动失败'); }
         return { started: !!context };
       }
@@ -196,11 +259,13 @@ export function createBrowser({ home, headless = false, channel, outputDir = joi
     },
     async close() {
       await queue.catch(() => {});
+      // Snapshot tabs rely on host routing; close them before disconnecting that protection.
+      for(const page of context?.pages()||[])if(previews.has(page))await page.close().catch(()=>{});
       if (connection) {
         const { client, server } = await connection;
         await client.close(); await server.close();
       }
-      if (disconnect) await disconnect(); else await context?.close();
+      if(mode==='extension')await chrome.close();else if (disconnect) await disconnect(); else await context?.close();
       disconnect = null; embedded = null; manual = false; activePage = null;
       connection = null; context = null; owner = null;
     },

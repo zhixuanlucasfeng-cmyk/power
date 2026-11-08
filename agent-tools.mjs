@@ -1,50 +1,91 @@
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, realpathSync, statSync } from 'node:fs';
+import { copyFileSync, realpathSync, statSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { parseTool } from './power-tools.mjs';
 import { scopedFile } from './artifacts.mjs';
 import { cleanJunk, findFiles, openFile, systemCheck, tidyFolder } from './pc-tools.mjs';
 
-export function createAgentTools({ browser, home, uploads, scheduler, emit, notify, confirm, integrations, artifacts, image, review, jobs, characters, content }) {
+export function createAgentTools({ browser, home, uploads, scheduler, emit, notify, confirm, integrations, artifacts, image, review, jobs, characters, content, deployments, task, browserPreviews, resumeInput, teams }) {
   const sessions = new Map(), questions = new Map();
   const text = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] });
   const publicQuestion = ({ resolve, timer, session, ...q }) => q;
+  const pendingFile=join(home,'pending-logins.json');
+  const persist=()=>{writeFileSync(pendingFile+'.tmp',JSON.stringify([...questions.values()].filter(q=>q.kind==='login').map(publicQuestion)),{mode:0o600});renameSync(pendingFile+'.tmp',pendingFile);};
+  try { for(const q of JSON.parse(readFileSync(pendingFile,'utf8')))if(q.kind==='login')questions.set(q.id,{...q,suspended:true}); } catch {}
+  function suspend(q){
+    clearTimeout(q.timer);
+    if(q.session){q.session.waited+=Date.now()-q.session.waitSince;q.session.waitSince=0;q.session.loginPending=true;}
+    q.resolve?.({pending:true,message:'等待用户完成登录或验证码。停止本轮，不要提交交付或重复发帖；Power 会在用户回答后继续。'});
+    q.session=null;delete q.resolve;delete q.timer;q.suspended=true;persist();
+  }
   function finish(q, answer) {
     if (!questions.delete(q.id)) return false;
     clearTimeout(q.timer);
-    q.session.waited += Date.now() - q.session.waitSince;
-    q.session.waitSince = 0;
+    if(q.session){q.session.waited += Date.now() - q.session.waitSince;q.session.waitSince = 0;}
+    if(q.kind==='login')persist();
     emit(q.thread, { t: 'input_done', id: q.id, ...answer });
-    q.resolve(answer);
+    if(q.session&&q.kind==='login'&&!answer.cancelled&&browser.resume){
+      Promise.resolve(browser.resume(q.session.token)).then(()=>q.resolve(answer),error=>q.resolve({cancelled:true,reason:error.message}));
+    }else q.resolve?.(answer);
     return true;
   }
   return {
-    start({ thread, char, dir, parent }) {
+    start({ thread, char, dir, parent, jobId, teamInfo, loginOnly=false }) {
       const token = randomUUID();
-      const s = { token, thread, char, dir, parent, waited: 0, waitSince: 0, controller: new AbortController() };
+      const s = { token, thread, char, dir, parent, jobId, teamInfo, loginOnly, waited: 0, waitSince: 0, controller: new AbortController() };
       sessions.set(token, s);
       return { token, waiting: () => !!s.waitSince,
         waitedMs: () => s.waited + (s.waitSince ? Date.now() - s.waitSince : 0),
-        close: () => {
+        close: ({preserveLogin=false}={}) => {
           sessions.delete(token);
+          for (const q of questions.values()) if (q.session === s) {
+            if(preserveLogin&&q.kind==='login'&&!s.controller.signal.aborted)suspend(q);
+            else finish(q, { cancelled: true, reason: 'Task stopped or finished' });
+          }
           s.controller.abort();
-          for (const q of questions.values()) if (q.session === s) finish(q, { cancelled: true, reason: 'Task stopped or finished' });
           browser.release(token);
         },
       };
     },
     listQuestions: () => [...questions.values()].map(publicQuestion),
-    answer(id, body) {
+    completeQuestion: (id,answer) => {const q=questions.get(id);return q?finish(q,answer):false;},
+    async answer(id, body) {
       const q = questions.get(id);
       if (!q) throw new Error('问题已处理或已超时');
       const answer = String(body.answer ?? '').trim().slice(0, 4000);
       if (!body.cancelled && !answer) throw new Error('请填写回答或选择一个选项');
+      if(q.suspended&&!body.cancelled){q.answer=answer;persist();await resumeInput?.(publicQuestion(q));return true;}
       return finish(q, body.cancelled ? { cancelled: true } : { cancelled: false, answer });
     },
     async call(token, name, input) {
       const s = sessions.get(token);
       if (!s) throw Object.assign(new Error('Power tool session expired or missing'), { status: 401 });
       const args = parseTool(name, input);
+      if(s.teamInfo)teams.authorize(s.teamInfo,name);
+      if(name==='team'){if(!s.teamInfo)throw Error('请先从工作台创建团队');return text(teams.action(s.teamInfo.teamId,s.teamInfo.memberId,args));}
+      if(s.loginPending)throw Error('登录等待已保存；请结束本轮，用户回答后 Power 会继续。');
+      if(name==='task_result'){
+        if(!task)throw Error('任务流程未启用');
+        return text(await task(s,args));
+      }
+      if(name==='deployments'){
+        if(!deployments)throw Error('部署模块未启用');
+        if(args.action==='list')return text(deployments.list());
+        if(args.action==='status')return text(await deployments.status(args.id));
+        if(args.action==='logs')return text(await deployments.logs(args.id,args.releaseId,args.kind));
+        if(args.action==='import')return text(await deployments.importProject(args.repository?{repository:args.repository}:{dir:s.dir}));
+        const p=deployments.list().find(p=>p.id===args.id);if(!p)throw Error('找不到项目');
+        if(s.waitSince)throw Error('已有一个问题等待用户回答');
+        const prepared=await deployments.prepare(p.id),target=args.action==='rollback'?p.releases.find(r=>r.id===args.releaseId):null;
+        if(args.action==='rollback'&&!target)throw Error('找不到回滚版本');
+        s.waitSince=Date.now();let approved;
+        try{approved=await confirm({thread:s.thread,platform:'Power 本机部署',recipient:p.name,text:`操作：${args.action}\n目标：本机 Docker（仅 127.0.0.1）\n提交：${target?.commit||prepared.commit}\n构建方式：${target?.config?.mode||prepared.config.mode}\n应用回滚不恢复数据库或容器可写数据。`},s.controller.signal);}
+        finally{s.waited+=Date.now()-s.waitSince;s.waitSince=0;}
+        s.controller.signal.throwIfAborted();if(!approved)return text({cancelled:true});
+        if(args.action==='stop')return text(await deployments.stop(p.id));
+        const input={requestId:args.requestId||randomUUID(),version:prepared.version,commit:prepared.commit};
+        return text(args.action==='rollback'?await deployments.rollback(p.id,args.releaseId,input):await deployments.deploy(p.id,input));
+      }
       if (name === 'content') {
         if (!content) throw new Error('内容工作台未启用');
         if (args.action === 'list') return text(content.list());
@@ -91,13 +132,17 @@ export function createAgentTools({ browser, home, uploads, scheduler, emit, noti
         if (args.action === 'resolve') return text(await review.resolve(s.dir,args.id,args.resolved));
         return text(await review.attach(s.dir,args.url));
       }
+      if (name === 'workspace') {
+        if(!s.jobId)throw new Error('仅 Docker 后台任务可以使用此工具；请在工作台创建 Docker 任务');
+        return text(await jobs.workspace(s.jobId,args.action,{...args,signal:s.controller.signal},s.thread));
+      }
       if (name === 'parallel_tasks') {
         if (args.action === 'agents') return text(characters());
         if (args.action === 'start') {
           if (s.parent) throw new Error('子任务不能继续创建子任务');
           const allowed = new Set(characters().map(c=>c.id));
           if (!args.tasks?.length || args.tasks.some(t=>!allowed.has(t.char || s.char))) throw new Error('请选择已安装的 Agent 角色');
-          return text(await jobs.start({parent:s.thread,dir:s.dir,char:s.char,tasks:args.tasks,isolate:args.isolate}));
+          return text(await jobs.start({parent:s.thread,dir:s.dir,char:s.char,tasks:args.tasks,isolate:args.isolate,environment:args.environment}));
         }
         if (args.action === 'wait') {
           if(s.waitSince) throw new Error('当前已有等待中的操作');
@@ -105,6 +150,7 @@ export function createAgentTools({ browser, home, uploads, scheduler, emit, noti
           try { return text(await jobs.wait(s.thread,s.controller.signal,args.seconds)); }
           finally {s.waited+=Date.now()-s.waitSince;s.waitSince=0;}
         }
+        if (args.action === 'resume') return text(await jobs.resume(args.id,s.thread));
         if (args.action === 'cancel') return text(jobs.cancel(args.id,s.thread));
         return text(jobs.list(s.thread));
       }
@@ -116,26 +162,38 @@ export function createAgentTools({ browser, home, uploads, scheduler, emit, noti
       }
       if (name === 'browser') {
         if (s.waitSince) throw new Error('等待用户操作时，浏览器已交给用户。请等用户回答后再操作。');
-        const result = await browser.call(token, args.action, args.args);
+        if(args.action==='open_local'){
+          if(!browserPreviews)throw Error('本地网页预览未启用');
+          const preview=await browserPreviews.open(args.args?.path,[s.dir,uploads,join(home,'generated-images'),join(home,'browser-output')]);
+          const result=await browser.openLocal(token,preview);
+          if(!result.isError){emit(s.thread,{t:'browser',url:preview.url});}
+          return {content:[{type:'text',text:JSON.stringify(preview)},...(result.content||[])],isError:!!result.isError};
+        }
+        const result = await browser.call(token, args.action, args.args, s.controller.signal);
+        if(args.action==='assert'&&task){const evidence=JSON.parse(result.content[0].text);await task(s,{action:'browser_check',evidence,preview:evidence.preview});}
+        if(!result.isError&&['show','browser_navigate','browser_tabs'].includes(args.action))emit(s.thread,{t:'browser'});
         return args.action === 'tools' ? text(result) : result;
       }
       if (name === 'request_user_input') {
+        if(s.loginOnly&&args.kind!=='login')return text({cancelled:true,reason:'本定时任务已获持续授权，只能为登录或验证码请求用户操作。请自主处理常规问题；无法继续则记录具体原因，不能伪造成功。'});
         if (s.waitSince) throw new Error('当前对话已有一个问题等待回答');
         s.waitSince = Date.now();
         try {
           if (args.kind === 'login') {
             const shown = await browser.call(token, 'show');
             if (shown.isError) { s.waited += Date.now() - s.waitSince; s.waitSince = 0; return shown; }
+            await browser.handoff?.(token);emit(s.thread,{t:'browser'});
           }
           if (s.controller.signal.aborted) throw new Error('Task stopped');
         } catch (e) { s.waited += Date.now() - s.waitSince; s.waitSince = 0; throw e; }
         return text(await new Promise((resolve) => {
           const q = { id: randomUUID(), thread: s.thread, question: args.question, kind: args.kind,
             options: args.options ?? (args.kind === 'login' ? ['已完成，继续'] : []), at: new Date().toISOString(), session: s, resolve };
-          q.timer = setTimeout(() => finish(q, { cancelled: true, reason: '15 minute timeout' }), 15 * 60000);
+          q.timer = setTimeout(() => q.kind==='login'?suspend(q):finish(q, { cancelled: true, reason: '15 minute timeout' }), 15 * 60000);
           questions.set(q.id, q);
+          if(q.kind==='login')persist();
           emit(s.thread, { t: 'input_request', ...publicQuestion(q) });
-          notify('Power 等你操作', args.question);
+          notify('Power 等你操作', args.question, s.thread);
         }));
       }
       if (name === 'update_plan') {

@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync,symlinkSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {request} from 'node:http';
+import {createBrowserPreviews} from './browser-previews.mjs';
+test('local HTML snapshots use an isolated HTTP origin without exposing the working directory',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'power-web-preview-')),previews=createBrowserPreviews();
+ t.after(async()=>{await previews.close();rmSync(dir,{recursive:true,force:true});});
+ const file=join(dir,'counter.html');writeFileSync(file,'<button>加一</button>');writeFileSync(join(dir,'.env'),'SECRET');
+ const p=await previews.open(file,[dir]);const r=await fetch(p.url);assert.equal(r.status,200);assert.equal(await r.text(),'<button>加一</button>');
+ assert.match(r.headers.get('content-security-policy'),/connect-src 'none'/);assert.equal(new URL(p.url).hostname,'127.0.0.1');
+ assert.equal((await fetch(new URL('.env',p.url))).status,404);
+ assert.equal((await fetch(p.url,{method:'POST'})).status,405);
+ assert.equal(await new Promise((resolve,reject)=>{const req=request(p.url,{headers:{Host:'evil.example'}},res=>{res.resume();resolve(res.statusCode);});req.on('error',reject);req.end();}),403);
+ writeFileSync(file,'changed');assert.equal(await(await fetch(p.url)).text(),'<button>加一</button>');
+ await assert.rejects(previews.open(join(dir,'.env'),[dir]),/HTML/);
+ symlinkSync('/etc/hosts',join(dir,'escape.html'));await assert.rejects(previews.open(join(dir,'escape.html'),[dir]),/工作目录/);
+});

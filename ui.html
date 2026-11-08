@@ -250,12 +250,355 @@
   #wbdiff{overflow:auto;border:1px solid var(--line);margin:14px 0}.wbdiff{display:flex;min-width:max-content;font:12px/1.7 var(--mono)}.wbdiff code{white-space:pre}.wbdiff.add{background:#133321}.wbdiff.del{background:#401d29}.wbdiff button,.wblineno{display:inline-block;width:45px;flex-shrink:0;border:0;padding:0;font:inherit;border-radius:0;color:#999}.wbdiff button{cursor:pointer}
   @media(max-width:1200px){body.workspaceopen{grid-template-columns:minmax(300px,1fr) minmax(420px,1fr)}body.workspaceopen aside{display:none}}
   @media(max-width:760px){body.workspaceopen{grid-template-columns:1fr}body.workspaceopen main{display:none}}
+
+  /* Theme controls remain available in the original skin. */
+  .csm-only, #devil-dossier { display:none; }
+  #theme-toggle { font-size:12px; white-space:nowrap; }
+  #theme-toggle:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+</style>
+<style id="chainsaw-skin" media="not all">
+  /* ── Chainsaw Man skin: charcoal + blood red + Pochita orange, rough print grain, no glossy gradients. ── */
+  :root {
+    --night:#141313; --ink:#1b1a19e6; --ink2:#201e1d; --line:#3b3734; --text:#e9e4da; --dim:#8d867b;
+    --bomb:#c8102e; --saw:#f0a020; --pink:#e0457b; --violet:#a493c4; --paper:#d9d2c3;
+  }
+  body { background:#141313; }
+  /* print grain + scratches over everything, never catching clicks */
+  body::after { content:''; position:fixed; inset:0; pointer-events:none; z-index:40; opacity:.13; mix-blend-mode:overlay;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+      repeating-linear-gradient(78deg, transparent 0 140px, #fff3 140px 141px, transparent 141px 397px); }
+  body::before { opacity:.28; filter:grayscale(1); }
+  aside, #mem, #pact { backdrop-filter:none; border-color:#2a2725; }
+  .logo, .hero h1 { filter:url(#torn); color:var(--bomb); text-shadow:3px 3px 0 #000, -1px 0 0 var(--saw); letter-spacing:3px; }
+  .logo img, .herologo { filter:url(#torn) drop-shadow(3px 3px 0 #000); }
+  .hero h1 { transform:rotate(-1.5deg) skewX(-4deg); }
+  .sec, .name, .model, .meta, .hint, .tag, header .who small, .ch small, .sgroup { font-family:var(--mono); letter-spacing:.5px; }
+  .sec { color:var(--saw); border-left:3px solid var(--bomb); padding-left:12px; margin-left:6px; }
+  header { background:#141313f0; backdrop-filter:none; border-bottom:2px solid #000; box-shadow:0 1px 0 var(--line); }
+  header .who b { font-weight:900; letter-spacing:2px; transform:rotate(-.6deg); display:inline-block; }
+
+  /* hard corners, ink outlines */
+  button, select, .ch, .th, .proj, .card, .scard, .m, .pact, .fchip, .mchip, .badge, details.tool, .text pre, .cmenu, .sform input, .sform textarea, .sform select { border-radius:2px; }
+  .badge { box-shadow:inset 0 0 0 2px #0008, 2px 2px 0 #000; background:var(--k); }
+  .ch.on { background:color-mix(in srgb, var(--k) 10%, transparent); box-shadow:inset 3px 0 0 var(--k); border-color:transparent; }
+  .card:hover, .card.on { box-shadow:4px 4px 0 #000, 0 0 0 1px var(--k); transform:translate(-2px, -2px) rotate(-.5deg); }
+  button:hover { border-color:var(--saw); color:#fff; }
+  .user { background:#26231f; border:1px solid #4a443d; border-radius:2px; box-shadow:3px 3px 0 #000; }
+  a { color:var(--saw); }
+  .text strong, .text b { color:var(--saw); }
+  .th .dot, .unread { background:var(--bomb); box-shadow:none; border-radius:0; transform:rotate(45deg); }
+
+  /* composer + irregular polygon buttons */
+  #box { border-radius:2px; background:#1c1a18; border:2px solid #000; box-shadow:0 0 0 1px var(--line), 4px 4px 0 #000; }
+  #box:focus-within { border-color:#000; box-shadow:0 0 0 1px var(--bomb), 4px 4px 0 #000; }
+  #send, .appr .go, #gstart { background:var(--bomb); color:#fff; border:0; box-shadow:none; border-radius:0; font-family:var(--display); letter-spacing:2px;
+    clip-path:polygon(4% 8%, 38% 0, 70% 6%, 100% 0, 95% 52%, 100% 100%, 58% 92%, 22% 100%, 0 90%, 3% 45%); padding:11px 22px; }
+  .appr .go, #gstart { font:900 14px var(--cjk); }
+  #send:hover, .appr .go:hover { background:#e01534; }
+  #send.stop { background:#3b3734; }
+  #box.saw { animation:saw .32s linear; }
+  @keyframes saw { 0%,100% { transform:none; } 20% { transform:translate(-2px, 1px); } 40% { transform:translate(2px, -1px); } 60% { transform:translate(-1px, -1px); } 80% { transform:translate(1px, 2px); } }
+  .blood { position:fixed; z-index:41; width:7px; height:7px; background:var(--bomb); border-radius:50% 40% 55% 45%; pointer-events:none; animation:spray .55s cubic-bezier(.2,.7,.4,1) forwards; }
+  @keyframes spray { to { transform:translate(var(--dx), var(--dy)) scale(.4); opacity:0; } }
+  #boom { background:radial-gradient(circle at var(--x, 70%) var(--y, 90%), #c8102e99, #f0a02033 16%, transparent 40%); }
+
+  /* tool calls = 公安任务单: paper-edged slip with a folded corner */
+  details.tool { position:relative; background:#1e1c19; border:1px solid #4a443d; border-left:4px solid var(--k);
+    clip-path:polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); }
+  details.tool::before { content:''; position:absolute; top:0; right:0; width:14px; height:14px; background:linear-gradient(225deg, transparent 50%, #5a534a 50%); }
+  details.tool summary { font-family:var(--mono); }
+
+  /* loading = spinning saw blade */
+  .think i { width:14px; height:14px; border-radius:50%; box-shadow:none; background:repeating-conic-gradient(var(--k) 0 18deg, transparent 18deg 36deg); animation:spin .45s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .think i, #box.saw, .blood { animation:none; } }
+
+  /* status: error = 契约失败 (red), approval = 电锯启动 (yellow, saw-tooth edge), done plan = 契约成立 */
+  #chat .err:not(:empty) { border:2px solid var(--bomb); background:#2a0d10; color:#ffb3ba; padding:8px 12px; margin:6px 0; box-shadow:4px 4px 0 #000; }
+  #chat .err:not(:empty)::before { content:'契约失败'; display:block; font:900 13px var(--cjk); color:var(--bomb); letter-spacing:2px; margin-bottom:2px; }
+  .appr { position:relative; border-radius:0; background:#1d1912; border:2px solid var(--saw); box-shadow:4px 4px 0 #000; margin-top:14px; }
+  #approvals .appr::before { content:''; position:absolute; left:-2px; right:-2px; top:-9px; height:8px;
+    background:linear-gradient(135deg, var(--saw) 33%, transparent 33%) 0 0 / 12px 12px, linear-gradient(225deg, var(--saw) 33%, transparent 33%) 0 0 / 12px 12px; }
+  #approvals .appr > b:first-child::after { content:' · 电锯启动'; color:var(--saw); font:12px var(--mono); }
+  .taskplan.appr { border-color:#4a443d; background:#1e1c19; }
+  .ok { color:var(--saw); } .bad { color:var(--bomb); }
+  .sw input:checked + span { background:var(--bomb); }
+
+  :root { --night:#151413; --ink:#171615; --ink2:#211f1c; --line:#45413b; --text:#ece7dd; --dim:#b0a798; --bomb:#d52d3c; --saw:#ecac45; --body:var(--mono),var(--cjk); }
+  body { background:#151413; grid-template-columns:250px minmax(0,1fr); }
+  body::after { z-index:0; opacity:.07; }
+  main { isolation:isolate; background:#151413; }
+  main:has(.dispatch) { background:linear-gradient(90deg,#151413e8,#151413ae), url('/chainsaw-city.webp') center bottom / cover no-repeat; }
+  aside { background:#191816; }
+  button, select { min-height:32px; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  :focus-visible { outline:2px solid var(--saw); outline-offset:3px; }
+  ::selection { background:#ac2639; color:#fff; }
+  * { scrollbar-width:thin; scrollbar-color:#655d50 #191816; }
+  input,textarea { caret-color:var(--saw); }
+  textarea::placeholder,input::placeholder { color:var(--dim); opacity:1; }
+  .logo { padding:24px 20px 8px; filter:none; }
+  .logo img { filter:drop-shadow(2px 2px 0 #000); }
+  .tag { font-size:11px; padding:4px 16px 14px; letter-spacing:0; }
+  .tag #gear { display:none; }
+  #csm-nav { display:grid; gap:4px; margin:0 14px 18px; border-block:1px solid var(--line); padding:12px 0; }
+  #csm-nav button { display:flex; align-items:center; gap:14px; padding:8px 12px; background:transparent; border:0; text-align:left; font-size:13px; }
+  #csm-nav button:hover { background:#312822; color:var(--saw); }
+  #csm-nav svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; }
+  #csm-nav button:first-child { color:var(--saw); }
+  .sec { color:var(--dim); margin:0; border:0; padding:6px 8px 12px; }
+  .ch b { font-size:13px; }.ch small { font-size:11px; }
+  .ch { padding:9px 6px; } .ch.on { background:#302721; box-shadow:inset 2px 0 var(--saw); }
+  .ch .badge { filter:saturate(.7); }
+  .th .dot { background:var(--saw); }
+  .unread { background:#72b6ff; border-radius:50%; transform:none; box-shadow:none; }
+  header { padding:14px 22px; gap:10px; background:#191816; }
+  header .who b { font-size:15px; letter-spacing:0; transform:none; }
+  header .ctl { gap:5px; max-width:70%; }
+  header .ctl button,header .ctl select { font-size:11px; padding:5px 8px; }
+  #dir { max-width:150px; }
+  #contract-status { display:flex; align-items:center; gap:12px; padding:9px 24px; border-bottom:1px solid var(--line); background:#1c1a17; font-size:11px; color:var(--dim); }
+  #contract-status b { color:var(--saw); font-weight:600; flex:none; }
+  #contract-status progress { appearance:none; width:84px; height:4px; margin-left:auto; border:0; background:#3b3630; }
+  #contract-status progress::-webkit-progress-bar { background:#3b3630; }
+  #contract-status progress::-webkit-progress-value { background:var(--saw); }
+  #contract-status progress:indeterminate { background:repeating-linear-gradient(110deg,#ecac45 0 5px,#3b3630 5px 10px); animation:chain-run .55s linear infinite; }
+  #contract-status[data-state="error"] b { color:#ff7e8a; }
+  @keyframes chain-run { to { background-position:20px 0; } }
+  #chat { padding:28px max(24px,calc(50% - 390px)) 18px; }
+  #chat:has(.dispatch) { padding:38px 30px 24px; }
+  .dispatch { margin:0; text-align:left; }
+  .dispatch .classic-hero { display:none; }
+  .dispatch .dispatch-intro { display:block; max-width:650px; }
+  .dispatch .dispatch-intro h1 { color:var(--paper); font:900 clamp(34px,4vw,58px)/1.15 var(--display),var(--cjk); letter-spacing:-1px; transform:none; text-shadow:2px 2px #060606; filter:none; }
+  .dispatch-intro h1 span { color:var(--bomb); display:block; }
+  .dispatch > p { max-width:58ch; font-size:12px; line-height:1.9; margin:18px 0 28px; color:#c4bbaa; }
+  .dispatch .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; justify-content:initial; }
+  .dispatch .card { width:auto; text-align:left; display:grid; grid-template-columns:42px minmax(0,1fr); column-gap:12px; padding:16px 14px; background:#25211def; border:1px solid #575047; position:relative; border-radius:0; box-shadow:2px 3px 0 #090909; }
+  .dispatch .card::after { content:''; position:absolute; right:-1px; top:-1px; width:12px; height:12px; background:linear-gradient(45deg,#51493c 50%,#151413 50%); }
+  .dispatch .card .badge { grid-row:1/3; margin:0; width:42px; height:48px; border-radius:0; filter:saturate(.65); }
+  .dispatch .card b { font:700 13px/1.6 var(--cjk); align-self:end; }
+  .dispatch .card small { font:10px/1.6 var(--mono); color:#bbb1a1; overflow-wrap:anywhere; }
+  .dispatch .card.on { border-color:var(--saw); box-shadow:2px 3px 0 #090909; transform:none; }
+  .dispatch .card:hover { border-color:var(--saw); transform:translateY(-2px); }
+  #composer { padding:12px max(24px,calc(50% - 390px)) 18px; background:#171513e8; }
+  #box { padding:10px 10px 10px 14px; background:#201d19; }
+  #send { font:800 13px/1.5 var(--cjk); letter-spacing:1px; min-width:100px; clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px); }
+  #boom { display:none; }
+  .blood { z-index:60; }
+  .user { border-color:#615747; background:#302a21; }
+  .text { line-height:1.85; } .text strong,.text b { color:#f2b859; }
+  .name b { color:var(--text); }
+  details.tool { border-left-width:1px; background:#231f19; }
+  details.tool summary { padding:10px 12px; }
+  .csm-only.contract-complete { color:var(--saw); display:flex; align-items:center; gap:7px; margin-top:8px; font-size:11px; }
+  .contract-complete svg { width:25px; height:18px; fill:currentColor; }
+  #chat .err:not(:empty)::before { color:#ff7e8a; }
+  .cmenu,#browserpanel,#workbench { background:#1b1916; }
+  #bviewport { background:#11100f; }
+  #workbench input:not([type=checkbox]),#workbench textarea,#workbench select,.sform input,.sform textarea,.sform select,#mem input { background:#131210; border-radius:2px; }
+  #workbench article { border-radius:2px; } #wbnav .active,#btabs button.active { border-color:var(--saw); }
+  #devil-dossier { background:#1b1916; border-left:1px solid var(--line); z-index:2; min-height:0; flex-direction:column; width:260px; }
+  #devil-dossier .dossier-head { display:flex; align-items:center; justify-content:space-between; padding:22px 18px 16px; font:800 16px var(--cjk); border-bottom:1px solid var(--line); }
+  #devil-dossier .dossier-head button { border:0; background:none; }
+  #dossier-list { overflow:auto; padding:18px 14px; }
+  #dossier-list .card { width:100%; text-align:left; margin:0 0 12px; display:grid; grid-template-columns:40px 1fr; gap:3px 10px; padding:12px; background:#27231e; border:1px solid #514b41; border-radius:0; }
+  #dossier-list .badge { grid-row:1/3; width:40px;height:44px;margin:0;border-radius:0;filter:saturate(.6); }
+  #dossier-list b { font:700 12px/1.7 var(--cjk); } #dossier-list small { font-size:10px; } #dossier-list .card.on { border-color:var(--saw);box-shadow:none;transform:none; }
+  #dossier-list .dossier-role { grid-column:1/-1; border-top:1px dashed #514b41; padding-top:8px; margin-top:6px; color:var(--dim); font-size:11px; }
+  body.dossier-open:not(.browseropen):not(.workspaceopen):not(.memopen):not(.pactopen) { grid-template-columns:250px minmax(0,1fr) 260px; }
+  body.dossier-open:not(.browseropen):not(.workspaceopen):not(.memopen):not(.pactopen) #devil-dossier { display:flex; }
+  .theme-settings { margin-bottom:22px; } .theme-settings select { max-width:220px; }
+  .sw input { position:absolute; inset:0; width:100%; height:100%; margin:0; z-index:1; cursor:pointer; }
+  .sw:has(input:focus-visible) span { outline:2px solid var(--saw); outline-offset:3px; }
+  #mobile-settings,#mobile-files { display:none; }
+  .settings h2 { color:var(--saw); }
+  .settings input:not([type=checkbox]):not([type=file]) { background:#131210; color:var(--text); border:1px solid var(--line); padding:6px 9px; border-radius:2px; max-width:100%; }
+  .skin-cut #chat { animation:panel-cut .18s ease-out; }
+  @keyframes panel-cut { from { clip-path:polygon(0 0,100% 0,100% 94%,0 100%); } to { clip-path:polygon(0 0,100% 0,100% 100%,0 100%); } }
+  @media(max-width:1250px) { body.dossier-open:not(.browseropen):not(.workspaceopen):not(.memopen):not(.pactopen) { grid-template-columns:220px minmax(0,1fr); } body.dossier-open #devil-dossier { position:fixed;right:0;top:0;bottom:0;box-shadow:-12px 0 40px #0009;z-index:20; } body { grid-template-columns:220px minmax(0,1fr); } }
+  @media(max-width:1000px) { body,body.dossier-open:not(.browseropen):not(.workspaceopen):not(.memopen):not(.pactopen) { grid-template-columns:minmax(0,1fr); } header .ctl { max-width:75%; } #mobile-settings,#mobile-files { display:inline-block; } }
+  @media(max-width:600px) { header { padding:10px 12px;flex-wrap:wrap; } header .ctl { max-width:none;width:100%;margin:0;justify-content:flex-start; } #chat,#chat:has(.dispatch) { padding:22px 16px; } #composer { padding:10px 14px; } .dispatch .cards { grid-template-columns:1fr; } .dispatch-intro h1 { font-size:36px!important; } #contract-status { padding:8px 14px;gap:8px; } #contract-status span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; } .srow { flex-wrap:wrap; } .sinfo { min-width:150px; } }
+  html[data-motion="off"] *,html[data-motion="off"] *::before,html[data-motion="off"] *::after { animation:none!important;scroll-behavior:auto!important; }
+  @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important;scroll-behavior:auto!important; } }
+</style>
+<script>
+// Appearance: clean (Codex-like workspace, default) · chainsaw · classic. The first load after the redesign remembers
+// the old theme + layout in powerPrevAppearance; ⋯ → 恢复改版前外观, settings, or ?appearance=previous bring it back.
+try {
+  const ls = localStorage, THEMES = ['clean', 'chainsaw', 'classic'];
+  if (!ls.getItem('powerAppearanceV2')) {
+    ls.setItem('powerPrevAppearance', JSON.stringify({ theme: ls.getItem('powerTheme') === 'classic' ? 'classic' : 'chainsaw', layout: ls.getItem('powerLayout') || 'workspace' }));
+    ls.setItem('powerTheme', 'clean'); ls.removeItem('powerLayout'); ls.setItem('powerAppearanceV2', '1');
+  }
+  const want = new URLSearchParams(location.search).get('appearance');
+  if (want === 'previous') { const p = JSON.parse(ls.getItem('powerPrevAppearance') || '{}'); ls.setItem('powerTheme', p.theme || 'chainsaw'); ls.setItem('powerLayout', p.layout || 'workspace'); }
+  else if (THEMES.includes(want)) { ls.setItem('powerTheme', want); ls.removeItem('powerLayout'); }
+  if (want) history.replaceState(null, '', location.pathname + location.hash);
+  const t = ls.getItem('powerTheme');
+  document.documentElement.dataset.theme = THEMES.includes(t) ? t : 'chainsaw';
+} catch { document.documentElement.dataset.theme = 'chainsaw'; }
+document.querySelector('#chainsaw-skin').media = document.documentElement.dataset.theme === 'chainsaw' ? 'all' : 'not all';
+try { document.documentElement.classList.toggle('ws', localStorage.getItem('powerLayout') !== 'legacy'); } catch { document.documentElement.classList.add('ws'); }
+</script>
+<style>
+  /* Keep navigation available even when the desktop window or side panel is narrow. */
+  main { min-height:0; }
+  #agent-switch { max-width:180px; }
+  @media(max-width:700px) {
+    body.browseropen { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(260px,48%) minmax(0,1fr); }
+    body.browseropen main { display:flex; grid-row:1; }
+    body.browseropen #browserpanel { grid-row:2; border-top:1px solid var(--line); }
+    body.browseropen #chat { padding:10px 14px; min-height:0; }
+    body.browseropen header .ctl { flex-wrap:nowrap; overflow-x:auto; max-width:100%; }
+    body.browseropen header .ctl > * { flex-shrink:0; }
+  }
+</style>
+<style>
+  /* ── Workspace layout: sidebar · chat · resizable preview. Applies to both themes; html.ws is off when powerLayout=legacy. ── */
+  .ws body { --sidew:260px; grid-template-columns:var(--sidew) minmax(0,1fr) !important; grid-template-rows:minmax(0,1fr) !important; }
+  .ws body.ws-side-closed { --sidew:0px; }
+  .ws body > aside { display:flex !important; grid-column:1; grid-row:1; width:auto; }
+  .ws body.ws-side-closed > aside { display:none !important; }
+  .ws body > main { display:flex !important; grid-column:2; grid-row:1; }
+  .ws body:is(.browseropen,.workspaceopen,.memopen,.pactopen,.dossier-open) { grid-template-columns:var(--sidew) minmax(0,1fr) var(--rightw, clamp(360px,38vw,680px)) !important; }
+  /* memory / contract / dossier are side notes, not previews: fixed width, no resize handle */
+  .ws body:is(.memopen,.pactopen,.dossier-open):not(.browseropen):not(.workspaceopen) { grid-template-columns:var(--sidew) minmax(0,1fr) 300px !important; }
+  .ws body:is(.memopen,.pactopen,.dossier-open):not(.browseropen):not(.workspaceopen) #wsresize { display:none; }
+  .ws :is(#browserpanel,#workbench,#mem,#pact,#devil-dossier) { grid-column:3; grid-row:1; position:relative !important; width:auto !important; box-shadow:none !important; min-width:0; }
+  #wsresize { display:none; grid-column:3; grid-row:1; justify-self:start; width:9px; margin-left:-5px; z-index:6; cursor:col-resize; touch-action:none; position:relative; }
+  #wsresize::after { content:''; position:absolute; inset:0 4px; background:var(--line); transition:background .15s; }
+  #wsresize:hover::after, #wsresize.drag::after { background:var(--c, #8b6cff); inset:0 3px; }
+  .ws body:is(.browseropen,.workspaceopen,.memopen,.pactopen,.dossier-open) #wsresize { display:block; }
+  body.ws-resizing { cursor:col-resize; user-select:none; }
+  body.ws-resizing :is(iframe,#bimage) { pointer-events:none; }
+
+  /* header: slim bar, secondary controls live in the ⋯ menu */
+  .ws header { padding:8px 14px !important; gap:10px !important; min-height:52px; flex-wrap:nowrap !important; background:var(--night) !important; backdrop-filter:none; }
+  .ws header .badge { width:28px; height:28px; font-size:14px; border-radius:8px; }
+  .ws header .who b { font-size:14px !important; } .ws header .who small { font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ws header .ctl { flex-wrap:nowrap !important; max-width:none !important; gap:6px !important; margin-left:auto; width:auto !important; }
+  .ws header .ctl > *, .ws .wsicon { font-size:12.5px !important; padding:5px 10px !important; min-height:30px; white-space:nowrap; }
+  .wsicon { flex:none; display:inline-grid; place-items:center; }
+  #wsside svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.7; }
+  #wsmenu { position:fixed; z-index:60; display:none; flex-direction:column; align-items:stretch; gap:4px; min-width:230px; max-height:80vh; overflow:auto; padding:8px; border:1px solid var(--line); border-radius:12px; background:var(--ink2); box-shadow:0 16px 40px #000a; }
+  #wsmenu.on { display:flex; }
+  #wsmenu > * { width:100%; max-width:none !important; text-align:left; justify-content:flex-start; }
+  #wsmenu select { width:100%; }
+  #wsmenu a { color:var(--text) !important; padding:7px 10px !important; border-radius:8px; } #wsmenu a:hover { background:#ffffff10; }
+  #wspane { display:none; position:fixed; z-index:35; left:50%; bottom:max(14px, env(safe-area-inset-bottom)); transform:translateX(-50%); border:1px solid var(--line); border-radius:12px; padding:3px; gap:2px; background:var(--ink2); box-shadow:0 8px 30px #000a; }
+  #wspane button { border:0; background:transparent; padding:6px 18px; min-height:34px; border-radius:9px; }
+  #wspane button.on { background:#ffffff1c; color:var(--text); }
+  #wsscrim { display:none; }
+
+  /* sidebar */
+  .ws aside .logo { padding:14px 16px 2px !important; } .ws aside .logo img { max-width:118px; }
+  .ws aside .tag { padding:0 16px 8px; font-size:11px; }
+  .ws #new { margin:4px 12px 10px; padding:8px 12px; text-align:left; font-weight:600; border-radius:10px; }
+  .ws .ch { padding:7px 8px; border-radius:10px; } .ws .ch .badge.sm { width:26px; height:26px; font-size:13px; }
+  .ws .th { font-size:13px; padding:6px 10px; }
+  .ws .unread { background:#4c9bff !important; border-radius:50% !important; transform:none !important; box-shadow:0 0 6px #4c9bff99 !important; }
+
+  /* composer: text on top, options and send underneath */
+  .ws #box { flex-wrap:wrap; align-items:center; gap:6px 8px; padding:10px 10px 8px 14px; }
+  .ws #input { order:0; flex:1 1 100%; padding:4px 2px; }
+  .ws #attach { order:1; padding:4px 6px; }
+  #wsopts { order:2; flex:1; min-width:0; display:flex; gap:6px; align-items:center; overflow-x:auto; scrollbar-width:none; }
+  #wsopts > * { flex:none; font-size:12px; padding:4px 8px; min-height:28px; border-radius:8px; background:transparent; }
+  #wsopts #dir { max-width:200px; }
+  .ws #send { order:3; padding:8px 16px; }
+  .ws .hint { display:none; }
+  .ws #chat { scroll-padding-bottom:20px; }
+  .ws main { container-type:inline-size; }
+  .ws .hero h1 { font-size:clamp(30px, 13cqi, 76px); }
+  .ws .hero { margin-top:8vh; }
+
+  /* tablet + phone: one pane at a time; the other stays mounted */
+  @media (max-width:1099px) {
+    .ws body, .ws body:is(.browseropen,.workspaceopen,.memopen,.pactopen,.dossier-open), .ws body:is(.memopen,.pactopen,.dossier-open):not(.browseropen):not(.workspaceopen) { grid-template-columns:minmax(0,1fr) !important; }
+    .ws body > main, .ws :is(#browserpanel,#workbench,#mem,#pact,#devil-dossier) { grid-column:1 !important; grid-row:1 !important; }
+    .ws body > aside { position:fixed !important; top:0; bottom:0; left:0; width:min(300px,86vw); z-index:40; box-shadow:12px 0 40px #000a; }
+    .ws body:not(.ws-side-open) > aside { display:none !important; }
+    .ws body.ws-side-open #wsscrim { display:block; position:fixed; inset:0; z-index:39; background:#0008; }
+    .ws body:is(.browseropen,.workspaceopen,.memopen,.pactopen,.dossier-open) #wspane { display:flex; }
+    .ws body:is(.browseropen,.workspaceopen,.memopen,.pactopen,.dossier-open).ws-preview > main { display:none !important; }
+    .ws body:not(.ws-preview) :is(#browserpanel,#workbench,#mem,#pact,#devil-dossier) { display:none !important; }
+    .ws body.ws-preview.memopen:not(.browseropen):not(.workspaceopen) #mem, .ws body.ws-preview.pactopen:not(.browseropen):not(.workspaceopen) #pact { display:flex !important; }
+    .ws #wsresize { display:none !important; }
+    .ws body:is(.browseropen,.workspaceopen,.memopen,.pactopen,.dossier-open) #composer { padding-bottom:64px; }
+    .ws body.ws-preview :is(#bviewport,#wbbody,#memlist,#pactbody,#dossier-list) { padding-bottom:60px; }
+    .ws header .who small, .ws #browsert span, .ws #workbencht span { display:none; }
+  }
+  @media (max-width:600px) { .ws header .who { display:none; } .ws header .ctl > *:not(#wsmore) { padding:5px 8px !important; } #wsopts #dir { max-width:110px; } }
+  #bimage { touch-action:none; }
+
+  /* sidebar search + resizable sidebar (workspace layout, all themes) */
+  #wssearch { position:relative; margin:0 12px 8px; }
+  #wssearch input { width:100%; font:13px var(--body); color:var(--text); background:#ffffff0a; border:1px solid var(--line); border-radius:9px; padding:7px 44px 7px 10px; outline:0; }
+  #wssearch input:not(:placeholder-shown) + kbd { display:none; }
+  #wssearch input:focus { border-color:color-mix(in srgb, var(--c) 60%, var(--line)); }
+  #wssearch kbd { position:absolute; right:8px; top:50%; transform:translateY(-50%); font:11px var(--mono); color:var(--dim); border:1px solid var(--line); border-radius:5px; padding:0 5px; pointer-events:none; }
+  .wshit { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:9px; cursor:pointer; font-size:13px; }
+  .wshit:hover, .wshit.kb { background:#ffffff10; } .wshit.on { background:#ffffff16; }
+  .wshit .badge.sm { width:22px; height:22px; font-size:11px; border-radius:6px; }
+  .wshit .who2 { flex:1; min-width:0; } .wshit b { display:block; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .wshit small { color:var(--dim); font-size:11.5px; }
+  .wsnone { color:var(--dim); font-size:12.5px; padding:10px 8px; }
+  #wsresults { overflow:auto; flex:1; padding:0 10px 16px; }
+  .wshit .dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--bomb); margin-right:6px; }
+  html[data-theme="clean"] .wshit .dot { background:#3ecf8e; }
+  #wssideresize { display:none; grid-column:1; grid-row:1; justify-self:end; width:9px; margin-right:-5px; z-index:6; cursor:col-resize; touch-action:none; position:relative; }
+  #wssideresize::after { content:''; position:absolute; inset:0 4px; background:transparent; transition:background .15s; }
+  #wssideresize:hover::after, #wssideresize.drag::after { background:var(--c, #8b6cff); }
+  .ws body:not(.ws-side-closed) #wssideresize { display:block; }
+  @media (max-width:1099px) { .ws #wssideresize { display:none !important; } }
+  /* long messages stay readable: tall user prompts fold, click to expand */
+  .ws .user.wsclip { max-height:13.5em; overflow:hidden; cursor:pointer; -webkit-mask-image:linear-gradient(#000 70%, transparent); mask-image:linear-gradient(#000 70%, transparent); }
+  .ws .urow:has(.user.wsclip)::after { content:'展开'; align-self:flex-end; font-size:11.5px; color:var(--dim); }
+
+  /* ── Power 简洁: restrained neutral workspace (default). Characters keep their own colors. ── */
+  html[data-theme="clean"] {
+    --night:#161618; --ink:#1b1b1e; --ink2:#232327; --line:#2f2f35; --text:#ececef; --dim:#8d8d96; --c:#8b6cff;
+    --body:-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', system-ui, sans-serif; --cjk:var(--body);
+  }
+  html[data-theme="clean"] body { background:var(--night); font:14px/1.65 var(--body); }
+  html[data-theme="clean"] body::before, html[data-theme="clean"] #boom { display:none !important; }
+  html[data-theme="clean"] aside { background:var(--ink); backdrop-filter:none; }
+  html[data-theme="clean"] :is(#mem,#pact,#browserpanel,#workbench) { background:var(--ink); backdrop-filter:none; }
+  html[data-theme="clean"] .logo img, html[data-theme="clean"] .herologo { filter:none; }
+  html[data-theme="clean"] .ws aside .logo img { max-width:92px; opacity:.9; }
+  html[data-theme="clean"] header { background:var(--night) !important; border-bottom-color:#26262b; }
+  html[data-theme="clean"] header .who b { font-weight:600; letter-spacing:0; }
+  html[data-theme="clean"] button, html[data-theme="clean"] select { background:#ffffff08; border-color:var(--line); border-radius:8px; }
+  html[data-theme="clean"] button:hover { border-color:#45454d; background:#ffffff10; }
+  html[data-theme="clean"] .sec { letter-spacing:.5px; font-weight:600; font-size:11.5px; }
+  html[data-theme="clean"] .ch { border-radius:9px; }
+  html[data-theme="clean"] .ch.on { background:#ffffff12; border-color:transparent; box-shadow:inset 2px 0 0 var(--k); }
+  html[data-theme="clean"] .ch b { font-weight:600; }
+  html[data-theme="clean"] .th { color:#a9a9b2; } html[data-theme="clean"] .th.on { background:#ffffff14; color:var(--text); }
+  html[data-theme="clean"] .kids { border-left-color:#ffffff14; }
+  html[data-theme="clean"] .th .dot { background:#3ecf8e; box-shadow:none; }
+  html[data-theme="clean"] #chat { padding:24px max(20px, calc(50% - 380px)) 12px; }
+  html[data-theme="clean"] .row { animation:none; }
+  html[data-theme="clean"] .user { background:#2a2a30; border:1px solid #34343b; border-radius:14px 14px 4px 14px; box-shadow:none; }
+  html[data-theme="clean"] #composer { padding:8px max(20px, calc(50% - 380px)) 16px; }
+  html[data-theme="clean"] #box { background:#1f1f23; border-radius:16px; }
+  html[data-theme="clean"] #box:focus-within { border-color:#4a4a54; box-shadow:none; }
+  html[data-theme="clean"] #send { font:600 13px var(--body); letter-spacing:0; background:var(--text); color:#161618; border-radius:999px; box-shadow:none; padding:7px 16px; }
+  html[data-theme="clean"] #send.stop { background:#3a3a42; color:var(--text); }
+  html[data-theme="clean"] .cmenu, html[data-theme="clean"] #wsmenu { background:#232327f5; border-color:#3a3a42; }
 </style>
 </head>
 <body>
 <aside>
   <div class="logo"><img src="/avatar/logo" alt="POWER" onerror="this.outerHTML='POWER'"></div>
   <div class="tag">你的私人 Agent 小队 <button id="gear" class="mini" title="设置">⚙️ 设置</button></div>
+  <nav id="csm-nav" class="csm-only" aria-label="主导航">
+    <button data-nav="tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v13l-7 5-7-5zM8 8h8M8 12h6"/></svg>任务</button>
+    <button data-nav="pact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 18 3 3 14-14-3-3zM5 16l3 3M11 10l3 3M15 6l3 3M2 22l4-4"/></svg>契约</button>
+    <button data-nav="files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h7l2 3h9v12H3zM7 12h10M7 16h7"/></svg>档案</button>
+    <button data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-1 3-3 1 1 4-2 2 2 4 3 1 1 3h4l1-3 3-1 2-4-2-2 1-4-3-1-1-3z"/><circle cx="12" cy="12" r="3"/></svg>设置</button>
+  </nav>
   <div id="tree"></div>
 </aside>
 <main>
@@ -263,6 +606,10 @@
     <span class="badge" id="hb"></span>
     <div class="who"><b id="hn"></b><small id="hr"></small></div>
     <div class="ctl">
+      <select id="agent-switch" aria-label="切换 Agent" title="切换 Agent，当前任务会在后台保留"></select>
+      <button id="theme-toggle" title="随时切回改版前的外观">切回原版</button>
+      <button id="mobile-settings" class="csm-only" onclick="settingsPage()">设置</button>
+      <button id="mobile-files" class="csm-only" onclick="document.querySelector('[data-nav=files]').click()">档案</button>
       <button id="dir" title="工作文件夹：它们能读写这里的文件"></button>
       <button id="new" title="在当前项目里开新对话">＋ 新对话</button>
       <select id="model" title="模型"></select>
@@ -275,6 +622,7 @@
       <button id="pactt" title="恶魔契约：Contract 工具网关">📜 契约</button>
     </div>
   </header>
+  <div id="contract-status" class="csm-only" role="status" data-state="idle"><b>待命中</b><span>选择 Agent，交付你的下一项任务。</span><progress value="0" max="1" aria-label="当前任务进度"></progress></div>
   <div id="chat"></div>
   <div id="approvals"></div>
   <div id="questions" style="padding:0 max(20px, calc(50% - 400px));max-height:40vh;overflow:auto"></div>
@@ -290,6 +638,7 @@
     <div class="hint" id="hint"></div>
   </div>
 </main>
+<section id="devil-dossier" aria-label="恶魔档案"><div class="dossier-head">恶魔档案<button id="dossier-close" aria-label="关闭恶魔档案">✕</button></div><div id="dossier-list"></div></section>
 <section id="browserpanel" aria-label="Power 浏览器">
   <div class="browserbar"><b style="flex:1">浏览器</b><button id="btake">手动接管</button><button id="bnative">独立窗口</button><button id="bclose" aria-label="收起浏览器">✕</button></div>
   <div class="browserbar"><select id="bmode" aria-label="浏览器连接"><option value="embedded">Power.app 内置浏览器</option><option value="managed">Power 独立浏览器</option><option value="extension">我的 Chrome · 已有登录</option></select><button id="bconnect">连接</button><button id="bdisconnect">断开</button><a href="https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm" target="_blank" rel="noopener">安装 Chrome 扩展</a></div>
@@ -308,6 +657,7 @@
   <div id="pactbody"></div>
 </section>
 <div id="boom"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="torn"><feTurbulence type="fractalNoise" baseFrequency=".06" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter></svg>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -319,7 +669,20 @@ let group = null; // { members, rounds } while in a group chat
 const open_ = new Set((() => { try { return JSON.parse(localStorage.getItem('open')) || []; } catch { return []; } })());
 const prefs = (() => { try { return JSON.parse(localStorage.getItem('prefs')) || {}; } catch { return {}; } })();
 let av = Date.now(); // bump to reload pictures after an upload
-const badge = (c, sm) => `<span class="badge${sm ? ' sm' : ''}" style="--k:${look(c).k}">${look(c).g}<img src="/avatar/${c}?v=${av}" alt="" onerror="this.remove()"></span>`;
+const badge = (c, sm) => `<span class="badge${sm ? ' sm' : ''}" style="--k:${look(c).k}">${look(c).g}<img src="/avatar/${c}?v=${av}" alt="" onload="this.hidden=false" onerror="retryAvatar(this)"></span>`;
+// A transient image failure must not permanently erase the portrait.
+function retryAvatar(img) {
+  img.hidden = true;
+  const attempt = Number(img.dataset.retry || 0);
+  if (attempt >= 2) return; // Missing portraits keep their text fallback; never loop.
+  img.dataset.retry = String(attempt + 1);
+  setTimeout(() => {
+    if (!img.isConnected) return;
+    const url = new URL(img.src);
+    url.searchParams.set('retry', String(attempt + 1));
+    img.src = url.href;
+  }, 400 * (attempt + 1));
+}
 const modelName = (m) => META.models[m] || m;
 const nm = (c) => { const x = META.chars[c]; return !x ? c : x.name === x.zh ? x.name : `${x.name} (${x.zh})`; };
 function look(c) {
@@ -332,6 +695,54 @@ function look(c) {
 }
 const visible = () => Object.entries(META.chars).filter(([, x]) => !x.hidden);
 const isClaude = (c) => META.chars[c]?.engine === 'claude';
+
+// Appearance is device-local. Turning the theme off disables its entire stylesheet.
+const skin = { theme:document.documentElement.dataset.theme, sound:false, motion:true };
+let contractFailed = false;
+try { skin.sound = localStorage.getItem('powerThemeSound') === '1'; skin.motion = localStorage.getItem('powerThemeMotion') !== '0'; } catch {}
+function applyTheme() {
+  const on = skin.theme === 'chainsaw';
+  $('#chainsaw-skin').media = on ? 'all' : 'not all';
+  document.documentElement.dataset.theme = skin.theme;
+  document.documentElement.dataset.motion = on && !skin.motion ? 'off' : 'on';
+  $('#theme-toggle').textContent = on ? '简洁主题' : '电锯人主题';
+  $('#theme-toggle').setAttribute('aria-pressed', String(on));
+  if ($('#stheme')) $('#stheme').value = skin.theme;
+  $('#send').textContent = sendLabel();
+  document.querySelectorAll('.blood').forEach(el=>el.remove());
+  $('#box').classList.remove('saw');
+  if (!on) document.body.classList.remove('dossier-open');
+}
+function setSkin(patch) {
+  Object.assign(skin, patch);
+  try { localStorage.setItem('powerTheme',skin.theme); localStorage.setItem('powerThemeSound',skin.sound?'1':'0'); localStorage.setItem('powerThemeMotion',skin.motion?'1':'0'); } catch {}
+  applyTheme();
+}
+function contractStatus(state, steps) {
+  const el=$('#contract-status'), p=el.querySelector('progress');el.dataset.state=state;
+  el.querySelector('b').textContent={idle:'待命中',running:'契约执行中',done:'契约成立',error:'契约失败'}[state];
+  el.querySelector('span').textContent={idle:'选择 Agent，交付你的下一项任务。',running:'Agent 正在处理任务',done:'任务结束，可以继续回复。',error:'请查看下方错误详情后重试。'}[state];
+  if (state==='running' && !steps) p.removeAttribute('value');
+  else {p.max=steps?.length || 1;p.value=steps?steps.filter(x=>x.status==='completed').length:state==='done'?1:0;}
+  if (steps?.length) el.querySelector('span').textContent=`${p.value} / ${steps.length} 项完成`;
+}
+function paintDossiers() {
+  if (!META) return;
+  $('#dossier-list').innerHTML = visible().map(([k,c])=>`<button class="card ${k===char?'on':''}" data-c="${esc(k)}" style="--k:${look(k).k}">${badge(k)}<b>${esc(nm(k))}</b><small>${esc(c.engine)} · ${esc(modelName(c.model))}</small><span class="dossier-role">${esc(c.group)} / ${esc(c.role)} · 点击继续对话</span></button>`).join('');
+}
+$('#theme-toggle').onclick=()=>setSkin({theme:skin.theme==='chainsaw'?'clean':'chainsaw'});
+function sendLabel() { return busy ? '停' : skin.theme === 'chainsaw' ? '电锯启动' : skin.theme === 'clean' ? '发送' : 'BOOM'; }
+function restorePrevAppearance() { try { sessionStorage.setItem('powerDraft', $('#input').value); } catch {} location.search = '?appearance=previous'; }
+$('#dossier-close').onclick=()=>document.body.classList.remove('dossier-open');
+$('#csm-nav').onclick=e=>{const action=e.target.closest('[data-nav]')?.dataset.nav;if(!action)return;
+  if(action==='tasks') switchTo(char);
+  if(action==='settings') settingsPage();
+  if(action==='pact') $('#pactt').click();
+  if(action==='files') { if(document.body.classList.contains('browseropen'))$('#bclose').click(); if(document.body.classList.contains('workspaceopen'))$('#wbclose').click(); if(document.body.classList.contains('memopen'))$('#memt').click();if(document.body.classList.contains('pactopen'))$('#pactt').click(); paintDossiers();document.body.classList.toggle('dossier-open'); }
+  if(skin.motion){document.body.classList.remove('skin-cut');void document.body.offsetWidth;document.body.classList.add('skin-cut');}
+};
+applyTheme();
+
 
 function md(s) {
   const parts = String(s).split(/```(\w*)\n?([\s\S]*?)(?:```|$)/g);
@@ -362,10 +773,12 @@ function newTurn(c, model, final) {
   r.innerHTML = `${badge(c, true)}<div class="body"><div class="name"><b>${esc(nm(c))}</b><span class="model">${esc(META.chars[c]?.engine === 'claude' ? modelName(model ?? '') : (menuOf(c)?.find((o) => o.id === model)?.label ?? META.chars[c]?.model ?? model ?? ''))}</span>${final ? '<span class="model final">总结</span>' : ''}</div></div>`;
   $('#chat').append(r); turn = r.querySelector('.body');
 }
-function render(e) {
+function render(e, scroll = true) {
   const chat = $('#chat');
+  if(e.t==='task'){renderTask(e.task);if(e.live)void maybeOpenTask(e.task);return;}
+  if(e.t==='browser'){if(e.live)void presentBrowser(false).catch(()=>{});return;}
   if (e.t === 'user') { chat.insertAdjacentHTML('beforeend', `<div class="urow"><div class="user">${esc(e.d)}${attachHtml(e.files)}</div>${badge('me', true)}</div>`); if (e.members?.length > 1) turn = null; else newTurn(e.char || char, e.model); }
-  else if (e.t === 'speaker') newTurn(e.who, e.model, e.final);
+  else if (e.t === 'speaker') { contractStatus('running'); newTurn(e.who, e.model, e.final); }
   else if (e.t === 'routed') chat.insertAdjacentHTML('beforeend', `<div class="meta routed">→ ${esc(nm(e.lead))} 主答${e.helpers?.length ? `，${e.helpers.map(nm).map(esc).join('、')} 补充` : ''}</div>`);
   else if (e.t === 'approval') chat.insertAdjacentHTML('beforeend', `<div class="meta">🛡 请求确认：发给 ${esc(e.recipient)}（${esc(e.platform)}）</div>`);
   else if (e.t === 'approval_done') chat.insertAdjacentHTML('beforeend', `<div class="meta">${e.approved ? '✅ 你同意了发送' : '⛔ 没有发送'}</div>`);
@@ -373,6 +786,7 @@ function render(e) {
   else if (e.t === 'input_done') chat.insertAdjacentHTML('beforeend', `<div class="meta">${e.cancelled ? '已取消' : '你回答：' + esc(e.answer)}</div>`);
   else if (!turn) return;
   else if (e.t === 'plan') {
+    contractStatus('running', e.steps);
     turn.querySelector('.taskplan')?.remove();
     turn.insertAdjacentHTML('beforeend', `<div class="taskplan appr">${e.steps.map((s) => `<div>${{ pending:'○', in_progress:'◉', completed:'✓' }[s.status] || '○'} ${esc(s.step)}</div>`).join('')}</div>`);
   } else if (e.t === 'artifact') {
@@ -400,23 +814,77 @@ function render(e) {
     d.querySelector('.st').outerHTML = e.error ? '<span class="bad">✗</span>' : '<span class="ok">✓</span>';
     d.insertAdjacentHTML('beforeend', `<pre>${esc(e.out)}</pre>`);
   } else if (e.t === 'done') {
+    if (e.error) contractFailed = true;
+    if ((!busy || !group)&&!turn.querySelector('.power-task')) contractStatus(e.error ? 'error' : 'done');
+    if (!e.error&&!turn.querySelector('.power-task')) turn.insertAdjacentHTML('beforeend', `<div class="csm-only contract-complete"><svg viewBox="0 0 34 24" aria-hidden="true"><path d="M6 6h17l4 5v9h-5v-3H10v3H5V9zM10 6V3h8v3M27 9l3-2v3l3-1v3l-3 1v3h-3z"/><circle cx="22" cy="10" r="1.6" fill="#1b1916"/></svg>契约成立 · 已完成</div>`);
     turn.querySelector('.think')?.remove();
     if (e.error) turn.insertAdjacentHTML('beforeend', `<div class="err">⚠ ${esc(e.error)}</div>`);
     else if (e.ms) turn.insertAdjacentHTML('beforeend', `<div class="meta">${(e.ms / 1000).toFixed(1)}s</div>`);
   }
-  chat.scrollTop = chat.scrollHeight;
+  if (scroll) chat.scrollTop = chat.scrollHeight;
 }
+
+let chatView=0;
+const taskLabels={blocked:'尚未完成 · 受阻',skipped:'已跳过 · 未执行',waiting_user:'等待登录或验证码 · 回答后自动继续',running:'执行中',checking:'正在验证',delivering:'整理交付',completed:'已完成 · 检查通过',answered:'已回复',needs_review:'尚未完成验证',failed:'执行失败',interrupted:'已中断 · 进度保留'};
+function renderTask(task){
+  if(!task?.id||!turn)return;
+  let card=document.getElementById('task-'+task.id);
+  if(!card){card=document.createElement('section');card.id='task-'+task.id;card.className='appr power-task';card.setAttribute('aria-live','polite');turn.append(card);}
+  else if(card.parentNode!==turn)turn.append(card);
+  const resumable=['interrupted','needs_review','failed','blocked','skipped'].includes(task.status),checks=task.checks||[];
+  card.innerHTML=`<b>${esc(taskLabels[task.status]||task.status)}</b><div class="meta">第 ${task.attempt} 次执行 · ${esc(task.dir||'')}</div>${task.workflow?`<details class="agno-progress"><summary>Agno · 执行 → 检查 → 补验 → 交付</summary><div class="meta">${Object.entries(task.workflow.stages||{}).map(([phase,status])=>esc(({execute:'执行',review:'检查',repair:'补验',deliver:'交付'}[phase]||phase)+'：'+({waiting:'等待登录或验证码',running:'进行中',completed:'完成',skipped:'无需补验',failed:'失败',interrupted:'中断'}[status]||status))).join(' · ')}</div>${task.workflow.runId?`<small>运行记录：${esc(task.workflow.runId)}</small>`:''}</details>`:''}${task.summary?`<p>${esc(task.summary)}</p>`:''}${task.error?`<p class="err">${esc(task.error)}</p>`:''}${checks.length?`<details><summary>检查记录 · ${checks.filter(c=>c.attempt===task.attempt&&c.status==='passed').length} 项通过</summary>${checks.map(c=>`<div><b>${esc(c.name)} · ${esc({passed:'通过',failed:'失败',running:'执行中',interrupted:'中断'}[c.status]||c.status)}</b><small> · 第 ${c.attempt} 次执行${c.exitCode!=null?' · 退出码 '+c.exitCode:''}</small><pre style="white-space:pre-wrap;max-height:180px;overflow:auto">${esc(c.command||c.path||'')}\n${esc(c.output||'')}</pre></div>`).join('')}</details>`:''}${task.artifact?`<button data-preview="${esc(task.artifact.id)}">打开结果</button>`:''}${resumable?`<button data-resume-task="${esc(task.id)}">继续任务</button>`:''}`;
+  if(['completed','answered'].includes(task.status)){contractFailed=false;contractStatus('done');}
+  else if(resumable){contractFailed=true;contractStatus('error');}
+  else contractStatus('running',task.plan);
+}
+async function presentBrowser(focus){
+  const response=await fetch('/api/browser/panel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'status'})});
+  const state=await response.json();
+  if(state.mode==='extension'){
+    // Existing Chrome stays in its own full-size window; the side preview is opt-in.
+    if(focus)await fetch('/api/browser/show',{method:'POST'});
+    return;
+  }
+  await window.openPowerBrowser?.();
+}
+async function maybeOpenTask(task){
+  if(task?.status!=='completed'||(!task.artifact&&!task.browserResult)||document.visibilityState!=='visible'||!document.hasFocus()||!window.openPowerArtifact)return;
+  const key='power-result-'+task.id+'-'+task.attempt;if(sessionStorage.getItem(key))return;
+  sessionStorage.setItem(key,'1');
+  try{
+    if(task.browserResult){
+      const response=await fetch('/api/browser/panel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'reveal',args:{url:task.browserResult.url}})});
+      if((await response.json()).shown){await presentBrowser(true);return;}
+    }
+    if(task.artifact)await window.openPowerArtifact(task.artifact.id);
+  }catch{sessionStorage.removeItem(key);}
+}
+document.addEventListener('click',async e=>{
+  const button=e.target.closest('[data-resume-task]');if(!button||busy)return;
+  const id=cur;button.disabled=true;setBusy(true);
+  try{
+    const response=await fetch('/api/task/resume',{method:'POST',body:JSON.stringify({thread:id,taskId:button.dataset.resumeTask})});
+    if(!response.ok)throw Error((await response.json()).error);
+    // Reuse the existing durable thread polling while the resumed request runs in the background.
+    if(cur===id)await open(id,false);
+    await response.text();if(cur===id)await open(id,false);
+  }catch(error){if(cur===id){setBusy(false);button.disabled=false;alert(error.message);}}
+});
 
 function hero() {
   turn = null; $('#chat').onclick = $('#chat').onchange = null;
-  $('#chat').innerHTML = `<div class="hero"><h1><img class="herologo" src="/avatar/logo" alt="POWER" onerror="this.outerHTML=\'POWER\'"></h1><p>${esc(META?.settings?.slogan || '选一个人上场，或者开个群聊让几个 Agent 一起想。')}</p><div class="cards">` +
+  $('#chat').innerHTML = `<div class="hero dispatch"><div class="dispatch-intro csm-only"><h1>把任务交给<span>你的恶魔。</span></h1></div><h1 class="classic-hero"><img class="herologo" src="/avatar/logo" alt="POWER" onerror="this.outerHTML=\'POWER\'"></h1><p>${esc(META?.settings?.slogan || '选一个人上场，或者开个群聊让几个 Agent 一起想。')}</p><div class="cards">` +
     visible().map(([k, c]) => `<div class="card ${k === char ? 'on' : ''}" data-c="${k}" style="--k:${look(k).k}">${badge(k)}<b>${esc(nm(k))}</b><small>${c.role} · ${esc(modelName(c.model))}</small></div>`).join('') +
     `</div></div>`;
+  contractStatus("idle");
 }
 
 function pick(c) {
   group = null; setTimeout(paintMentions);
   char = c; localStorage.setItem('char', c);
+  $('#agent-switch').innerHTML=visible().map(([id])=>`<option value="${esc(id)}">${esc(nm(id))}</option>`).join('');
+  $('#agent-switch').value=c;
+  paintDossiers();
   const p = prefs[c] || {}, d = META.chars[c];
   fillModels(c, p);
   document.documentElement.style.setProperty('--c', look(c).k);
@@ -472,7 +940,7 @@ function renderTree() {
     `<div class="who2"><b>${t.running ? '<span class="dot"></span>' : ''}${t.pinned ? '📌 ' : ''}${esc(t.title)}</b><small><span class="gtag">群聊</span> ${t.members.length} 人 · ${esc(t.members.map(nm).join('、'))}</small></div>${dotU(t.unread)}</div>`;
   const pinRow = (t) => t.members?.length > 1 ? groupRow(t)
     : `<div class="ch ${t.id === cur ? 'on' : ''}" data-act="thread" data-id="${t.id}" style="--k:${look(t.char).k}">${badge(t.char, true)}<div class="who2"><b>${t.running ? '<span class="dot"></span>' : ''}📌 ${esc(t.title)}</b><small><span class="gtag">${esc(nm(t.char))}</span> ${esc(base(t.dir ?? '~'))}</small></div>${dotU(t.unread)}</div>`;
-  const head = `<div class="sec">聊天 <span><button class="mini" data-act="newgroup" title="新群聊">＋ 群聊</button> <button class="mini" data-act="rescan" title="重新扫描本机 Agent">🔍</button></span></div>`;
+  const head = `<div class="sec">聊天 <span><button class="mini" data-act="newgroup" title="新群聊">＋ 群聊</button> <button class="mini" data-act="rescan" title="重新扫描本机 Agent">↻</button></span></div>`;
   $('#tree').innerHTML = (pinned.length ? `<div class="sec">置顶</div>` + pinned.map(pinRow).join('') : '') + head + items.map((it) => {
     if (it.kind === 'group') return groupRow(it.t);
     const { k, x } = it, isOpen = open_.has(k);
@@ -599,6 +1067,7 @@ async function loadTg() {
 }
 // ⚙️ Settings: show/hide agents, custom agents, defaults, data.
 function applySettings() {
+  applyTheme();
   const st = META.settings;
   document.body.classList.toggle('norain', !st.rain);
   $('#hint').textContent = `${st.enterToSend ? 'Enter 发送 · Shift+Enter 换行' : '⌘Enter 发送 · Enter 换行'} · 每个 Agent 都在你本机运行`;
@@ -623,6 +1092,11 @@ function settingsPage() {
     (x.custom ? `<button class="mini" data-rm="${k}">删除</button>` : '') +
     `<label class="sw"><input type="checkbox" data-show="${k}" ${x.hidden ? '' : 'checked'}><span></span></label></div>`;
   $('#chat').innerHTML = `<div class="settings">
+    <h2>外观</h2><div class="scard theme-settings">
+      <div class="srow"><div class="sinfo"><b>界面主题</b><small>立即切换，保留你的聊天和登录。</small></div><select id="stheme" aria-label="界面主题"><option value="clean" ${skin.theme==='clean'?'selected':''}>Power 简洁 · 工作区</option><option value="chainsaw" ${skin.theme==='chainsaw'?'selected':''}>电锯人 · 公安档案</option><option value="classic" ${skin.theme==='classic'?'selected':''}>原版 · 霓虹雨夜</option></select></div><div class="srow"><div class="sinfo"><b>恢复改版前外观</b><small>回到这次改版之前的主题和布局；也可以在地址后加 <code>?appearance=previous</code>。</small></div><button type="button" onclick="restorePrevAppearance()">恢复</button></div>
+      <div class="srow"><div class="sinfo"><b>电锯音效</b><small>电锯人主题中，发送时播放短促启动音。</small></div><label class="sw"><input type="checkbox" data-skin="sound" aria-label="电锯音效" ${skin.sound?'checked':''}><span></span></label></div>
+      <div class="srow"><div class="sinfo"><b>主题动态效果</b><small>轻微震动、墨点与切页效果；遵循系统减少动态设置。</small></div><label class="sw"><input type="checkbox" data-skin="motion" aria-label="主题动态效果" ${skin.motion?'checked':''}><span></span></label></div>
+    </div>
     <h2>通用</h2>
     <div class="scard">
       <div class="srow"><div class="sinfo"><b>工作台标识</b><small>左上角和欢迎页的 Logo</small></div><label class="wbbutton">上传 Logo<input id="slogo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label></div>
@@ -632,12 +1106,22 @@ function settingsPage() {
       <div class="srow"><div class="sinfo"><b>你的称呼</b><small>角色们怎么叫你；留空就不特别称呼</small></div><input id="sname" value="${esc(st.userName || '')}" placeholder="比如：老板" style="padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#06070f;color:var(--text);font:inherit;width:160px"></div>
       <div class="srow"><div class="sinfo"><b>单轮时间上限</b><small>一个 Agent 一轮超过这么久就停止，群聊接着往下走</small></div><select id="slimit">${[5, 10, 20, 30, 60].map((m) => `<option value="${m}" ${m === (st.turnTimeoutMin || 10) ? 'selected' : ''}>${m} 分钟</option>`).join('')}</select></div>
       <div class="srow"><div class="sinfo"><b>发送前弹确认卡片</b><small>Agent 要替你发消息、发帖时，先弹卡片给你点「发送」（手机也会收到）</small></div><label class="sw"><input type="checkbox" data-set="sendConfirm" ${st.sendConfirm ? 'checked' : ''}><span></span></label></div>
-      <div class="srow"><div class="sinfo"><b>完成时通知</b><small>回复超过 15 秒的，做完弹 macOS 通知</small></div><label class="sw"><input type="checkbox" data-set="notify" ${st.notify ? 'checked' : ''}><span></span></label></div>
+      <div class="srow"><div class="sinfo"><b>完成时通知</b><small>任务完成或需要处理时提醒，未读聊天显示蓝点</small></div><label class="sw"><input type="checkbox" data-set="notify" ${st.notify ? 'checked' : ''}><span></span></label></div>
       <div class="srow"><div class="sinfo"><b>界面语言 / Language</b></div><select id="slang"><option value="zh" ${st.language !== 'en' ? 'selected' : ''}>中文</option><option value="en" ${st.language === 'en' ? 'selected' : ''}>English</option></select></div>
       <div class="srow"><div class="sinfo"><b>回车直接发送</b><small>关掉后用 ⌘Enter 发送，Enter 换行</small></div><label class="sw"><input type="checkbox" data-set="enterToSend" ${st.enterToSend ? 'checked' : ''}><span></span></label></div>
       <div class="srow"><div class="sinfo"><b>下雨动画</b><small>背景的雨夜动画</small></div><label class="sw"><input type="checkbox" data-set="rain" ${st.rain ? 'checked' : ''}><span></span></label></div>
       <div class="srow"><div class="sinfo"><b>启动时打开记忆本</b></div><label class="sw"><input type="checkbox" data-set="memOpen" ${st.memOpen ? 'checked' : ''}><span></span></label></div>
     </div>
+    <h2>Agno 任务增强 <small>每个角色独立开关</small></h2>
+    <p>开启后，单聊任务经过执行、检查、一次补验和交付。关闭即恢复该角色的原执行方式，下次任务生效；群聊和委派子任务沿用原流程。</p>
+    <div class="scard">${Object.entries(META.chars).map(([k,c])=>`<div class="srow"><div class="sinfo"><b>${esc(nm(k))}</b><small>${esc(c.engine)} · 沿用现有登录和模型</small></div><label class="sw"><input type="checkbox" data-agno="${esc(k)}" aria-label="${esc(nm(k))} 的 Agno" ${st.agnoCharacters?.[k]===true?'checked':''}><span></span></label></div>`).join('')}</div>
+    <h2>模型账号 <small>每台电脑分别配置</small></h2>
+    <p>默认沿用现有 Claude Code / Codex 登录。API Key 仅在你为某个角色选择「自己的 Key」后用于该角色；切换对下一次任务生效。请只在本机输入密钥，不要发到聊天里。</p>
+    <div class="scard sform">
+      ${[['openai','OpenAI · Codex'],['anthropic','Anthropic · Claude']].map(([provider,label])=>`<div class="srow"><div class="sinfo"><b>${label}</b><small id="model-key-status-${provider}">正在检查…</small></div><input type="password" id="model-key-${provider}" aria-label="${label} API Key" autocomplete="off" placeholder="输入新的 API Key" style="max-width:220px"><button data-model-key="${provider}" data-key-action="save">保存</button><button class="mini" data-model-key="${provider}" data-key-action="test">测试</button><button class="mini danger" data-model-key="${provider}" data-key-action="remove">删除</button></div>`).join('')}
+      <small>Codex 密钥保存在独立的本机 CLI 目录，不会覆盖订阅登录。测试 OpenAI 会发起一次简短模型请求，可能消耗少量额度。</small>
+    </div>
+    <div class="scard">${Object.entries(META.chars).filter(([,c])=>['claude','codex'].includes(c.engine)).map(([k,c])=>`<div class="srow"><div class="sinfo"><b>${esc(nm(k))}</b><small>${esc(c.engine)} · 独立选择</small></div><select data-model-auth="${esc(k)}" aria-label="${esc(nm(k))} 的模型认证方式"><option value="login" ${st.modelAuth?.[k]==='api'?'':'selected'}>现有 CLI 登录</option><option value="api" ${st.modelAuth?.[k]==='api'?'selected':''}>自己的 API Key</option></select></div>`).join('')}</div>
     <h2>Agent <small>本机检测到 ${META.agents.length} 个 · 关掉的不会出现在侧边栏和群聊里</small></h2>
     <div class="scard"><div class="srow"><div class="sinfo"><b>🌐 浏览器与任务工具</b><small>Claude / Codex：浏览网页、登录接管、提问、任务清单、文件展示和定时任务。其他有终端工具的 Agent 可用命令桥接。</small></div><button id="sbrowser">打开浏览器</button></div><div class="srow"><small>浏览器面板可选择独立浏览器，或通过 Chrome 扩展连接已有登录的标签页；发帖沿用发送确认设置。</small></div></div>
     <div class="sbar"><button id="srescan">🔍 重新扫描</button><button id="sall">全部显示</button><button id="sgrpreset">恢复角色包的默认分组</button></div>
@@ -689,6 +1173,8 @@ function settingsPage() {
   </div>`;
   fetch('/api/team').then((r) => r.json()).then((t) => { if ($('#steam')) $('#steam').value = t.team; });
   loadScheds(); loadTg();
+  const loadModelKeyStatus=async()=>{try{const r=await fetch('/api/model-keys'),d=await r.json();for(const p of ['openai','anthropic']){const el=$('#model-key-status-'+p);if(el)el.textContent=d.configured?.[p]?'已保存 · 密钥不显示':'未配置';}}catch{for(const p of ['openai','anthropic']){const el=$('#model-key-status-'+p);if(el)el.textContent='状态获取失败';}}};
+  loadModelKeyStatus();
   $('#sbrowser').onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true; b.textContent = '正在打开…';
     try {
@@ -702,10 +1188,20 @@ function settingsPage() {
   const c = $('#chat');
   c.onchange = async (e) => {
     const el = e.target;
+    if (el.id === 'stheme') { setSkin({theme:el.value}); return; }
+    if (el.dataset.skin) { setSkin({[el.dataset.skin]:el.checked}); return; }
     if (el.id === 'spack') { await saveSetting({ personaPack: el.value }); META = await (await fetch('/api/meta')).json(); char = ''; settingsPage(); return; }
     if (el.id === 'sname') { await saveSetting({ userName: el.value }); return; }
     if (el.id === 'sslogan') { await saveSetting({ slogan: el.value }); return; }
     if (el.id === 'slogo') { const file=el.files[0];if(!file)return;const r=await fetch('/avatar/logo',{method:'POST',headers:{'Content-Type':file.type},body:file});if(!r.ok){alert((await r.json()).error);return;}document.querySelectorAll('.logo img').forEach(img=>img.src='/avatar/logo?t='+Date.now());return; }
+    if (el.dataset.agno) {
+      const key=el.dataset.agno;el.disabled=true;
+      try{await saveSetting({agnoCharacters:{[key]:el.checked}});}
+      catch{alert('保存失败，请检查 Power 服务后重试');}
+      finally{el.checked=META.settings.agnoCharacters?.[key]===true;el.disabled=false;}
+      return;
+    }
+    if(el.dataset.modelAuth){const id=el.dataset.modelAuth,mode=el.value;el.disabled=true;try{if(!await saveSetting({modelAuth:{[id]:mode}}))el.value=META.settings.modelAuth?.[id]||'login';}finally{el.disabled=false;}return;}
     if (el.id === 'slimit') { await saveSetting({ turnTimeoutMin: Number(el.value) }); return; }
     if (el.id === 'slang') { await saveSetting({ language: el.value }); location.reload(); return; }
     if (el.id === 'sc-type') { const every = el.value === 'every'; $('#sc-time').hidden = every; $('#sc-min').hidden = $('#sc-unit').hidden = !every; return; }
@@ -732,6 +1228,7 @@ function settingsPage() {
   };
   c.onclick = async (e) => {
     const el = e.target.closest('button'); if (!el) return;
+    if(el.dataset.modelKey){const provider=el.dataset.modelKey,action=el.dataset.keyAction,input=$('#model-key-'+provider);if(action==='save'&&!input.value.trim()){alert('请先输入 API Key');return;}el.disabled=true;const label=el.textContent;el.textContent='处理中…';try{const r=await fetch('/api/model-keys',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({provider,action,...(action==='save'?{key:input.value}:{})})});const d=await r.json();input.value='';if(!r.ok)alert(d.error||'操作失败');else if(action==='test')alert('连接测试成功');await loadModelKeyStatus();}catch{input.value='';alert('无法连接 Power 服务');}finally{el.textContent=label;el.disabled=false;}return;}
     const keys = Object.keys(META.chars);
     if (el.id === 'sdir') pickFolder(async (d) => { if (await saveSetting({ defaultDir: d })) { setDir(d); settingsPage(); } });
     else if (el.id === 'sdirx') { await saveSetting({ defaultDir: null }); settingsPage(); }
@@ -841,7 +1338,7 @@ function switchTo(k) {
   const last = THREADS.find((t) => t.char === k && !(t.members?.length > 1));
   if (last) open(last.id); else newChat(k, META.settings.defaultDir || META.home);
 }
-function newChat(k, d) { cur = null; group = null; setBusy(false); if (k !== char) pick(k); setDir(d); hero(); renderTree(); $('#input').focus(); }
+function newChat(k, d) { chatView++; cur = null; group = null; setBusy(false); pick(k); setDir(d); hero(); renderTree(); $('#input').focus(); }
 
 $('#tree').addEventListener('contextmenu', (e) => {
   const th = e.target.closest('[data-act="thread"]'), ch = e.target.closest('[data-act="char"]');
@@ -871,29 +1368,59 @@ $('#tree').onclick = async (e) => {
 };
 
 async function open(id, markRead = true) {
+  const view = ++chatView;
   cur = id; setBusy(false); $('#chat').onclick = $('#chat').onchange = null;
   const t = await (await fetch('/api/thread/' + id)).json();
-  if (cur !== id) return;
-  $('#chat').innerHTML = ''; turn = null; t.events.forEach(render);
+  if (cur !== id || chatView !== view) return;
+  if(typeof window!=='undefined')window.powerTeamThread={id,info:t.teamInfo};
+  $('#chat').innerHTML = ''; turn = null; t.events.forEach(e=>render(e,false));
+  if(t.teamInfo){const label=document.createElement('p');label.className='dim';label.textContent='Agent Teams · '+t.teamInfo.memberId+' · 补充消息会排队，当前工作继续执行。';$('#chat').prepend(label);}
+  $('#chat').scrollTop = $('#chat').scrollHeight;
   if (markRead && !document.hidden && document.hasFocus() && t.unread) await fetch('/api/thread-meta', { method: 'POST', body: JSON.stringify({ id, unread: false, seenUpdated: t.updated }) });
   if (t.members?.length > 1) { group = { members: t.members, rounds: 1, mode: t.mode ?? 'all' }; groupHeader(t.members, t.title); }
   else { group = null; const who = t.char || t.events.find((e) => e.t === 'user')?.char; if (who) { open_.add(who); pick(who); } }
   setDir(t.dir || dir);
-  if (t.running) { render({ t: 'thinking' }); setBusy(true); poll(id); }
+  if (t.running) { render({ t: 'thinking' }); setBusy(true); poll(id,t.events.length,view); }
+  else void maybeOpenTask(t.task);
   loadThreads();
 }
-async function poll(id) {
-  let seen = -1;
-  while (cur === id) {
+async function poll(id, seen, view) {
+  while (cur === id && chatView === view) {
     await new Promise((r) => setTimeout(r, 1500));
+    if (cur !== id || chatView !== view) return;
     const t = await (await fetch('/api/thread/' + id)).json();
-    if (!t.running) { if (cur === id) open(id, false); return; }
-    if (cur === id && t.events.length !== seen) { seen = t.events.length; $('#chat').innerHTML = ''; turn = null; t.events.forEach(render); render({ t: 'thinking' }); }
+    if (cur !== id || chatView !== view) return;
+    if (!t.running || t.events.length < seen) { open(id, false); return; }
+    if (t.events.length > seen) {
+      t.events.slice(seen).forEach(e=>render(e,false));seen=t.events.length;
+      render({ t: 'thinking' });
+    }
   }
 }
 
-function setBusy(b) { busy = b; $('#send').textContent = b ? '停' : 'BOOM'; $('#send').classList.toggle('stop', b); }
-function boom() { const r = $('#send').getBoundingClientRect(), el = $('#boom'); el.style.setProperty('--x', r.x + r.width / 2 + 'px'); el.style.setProperty('--y', r.y + r.height / 2 + 'px'); el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }
+function setBusy(b) { const wasBusy=busy; busy = b; $('#send').textContent = sendLabel(); $('#send').classList.toggle('stop', b); if (b) { if(!wasBusy)contractFailed=false; contractStatus('running'); } else if(wasBusy)contractStatus(contractFailed?'error':'done'); }
+function boom() { const r = $('#send').getBoundingClientRect(), el = $('#boom'); el.style.setProperty('--x', r.x + r.width / 2 + 'px'); el.style.setProperty('--y', r.y + r.height / 2 + 'px'); el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); if (skin.theme === 'chainsaw') saw(r); }
+// Chainsaw rev on send: box shakes, a few drops of blood fly off the button, a short engine buzz.
+let audio;
+function saw(r) {
+  const motion = skin.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const box = $('#box'); if (motion) { box.classList.remove('saw'); void box.offsetWidth; box.classList.add('saw'); navigator.vibrate?.(18); }
+  for (let i = 0; motion && i < 7; i++) {
+    const d = document.createElement('i'); d.className = 'blood'; const a = Math.PI * (1 + Math.random()), v = 30 + Math.random() * 60;
+    d.style.cssText = `left:${r.x + Math.random() * r.width}px;top:${r.y + Math.random() * r.height}px;--dx:${Math.cos(a) * v}px;--dy:${Math.sin(a) * v}px`;
+    document.body.append(d); setTimeout(() => d.remove(), 600);
+  }
+  if (!skin.sound) return;
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === 'suspended') void audio.resume();
+    const t = audio.currentTime, o = audio.createOscillator(), lfo = audio.createOscillator(), lg = audio.createGain(), g = audio.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(190, t + .18); o.frequency.exponentialRampToValueAtTime(120, t + .35);
+    lfo.frequency.value = 38; lg.gain.value = 25; lfo.connect(lg).connect(o.frequency);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.05, t + .03); g.gain.exponentialRampToValueAtTime(.0001, t + .38);
+    o.connect(g).connect(audio.destination); o.start(t); lfo.start(t); o.stop(t + .4); lfo.stop(t + .4);
+  } catch {}
+}
 
 // Attachments: paste, drop or 📎 → uploaded to ~/.power/uploads → sent as paths.
 let pending = [];
@@ -952,6 +1479,13 @@ async function pollQuestions() {
   } catch {}
 }
 async function send() {
+  if(cur&&$('#input').value.trim()&&typeof window!=='undefined'&&window.powerTeamThread?.id===cur){
+    const info=window.powerTeamThread.info;
+    if(info){
+      if(pending.length){status('团队消息请在文字中提供项目文件路径；附件请在普通聊天处理。');return;}
+      try{const r=await fetch('/api/teams/action',{method:'POST',body:JSON.stringify({id:info.teamId,action:'send',to:info.memberId,text:$('#input').value.trim(),requestId:crypto.randomUUID()})});const d=await r.json();if(!r.ok)throw Error(d.error);$('#input').value='';grow();status('已进入该队员的消息队列，当前操作结束后处理。');const id=cur;setTimeout(()=>{if(cur===id&&!busy)open(id,false);},1800);}catch(e){status(e.message);}return;
+    }
+  }
   if (busy) { await fetch('/api/stop', { method: 'POST', body: JSON.stringify({ thread: cur }) }); return; }
   const text = $('#input').value.trim(); if (!text && !pending.length) return;
   const files = pending.map((f) => f.path), shown = [...pending]; pending = []; paintFiles();
@@ -960,19 +1494,27 @@ async function send() {
   const model = $('#model').value, effort = $('#effort').value;
   const g = group?.members;
   render({ t: 'user', d: text || '（附件）', char, model, members: g, files }); if (!g) render({ t: 'thinking' }); setBusy(true);
-  const res = await fetch('/api/send', { method: 'POST', body: JSON.stringify({ thread: cur, text: text || '请看附件。', char, model, effort, dir: dir || undefined, members: g, rounds: group?.rounds, mode: group?.mode, files }) });
-  if (!res.ok) { render({ t: 'done', error: (await res.json()).error }); setBusy(false); return; }
-  const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '', mine = cur;
-  for (;;) {
-    const { value, done } = await reader.read(); if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let i; while ((i = buf.indexOf('\n')) >= 0) {
-      const e = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
-      if (e.t === 'thread') { if (!cur) cur = mine = e.id; setDir(e.dir); loadThreads(); continue; }
-      if (cur === mine) render(e);
+  const view=chatView;let mine=cur;
+  try {
+    const res = await fetch('/api/send', { method: 'POST', body: JSON.stringify({ thread: mine, text: text || '请看附件。', char, model, effort, dir: dir || undefined, members: g, rounds: group?.rounds, mode: group?.mode, files }) });
+    if (!res.ok) throw Error((await res.json()).error);
+    const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf('\n')) >= 0) {
+        const e = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
+        if (e.t === 'thread') { if(cur===mine&&view===chatView){cur=e.id;setDir(e.dir);}mine=e.id;loadThreads();continue; }
+        if (cur === mine && view === chatView) render({...e,live:true});
+      }
+    }
+    if (cur === mine && view === chatView) setBusy(false);
+  } catch(error) {
+    if(cur===mine&&view===chatView){
+      render({t:'done',error:'连接或任务请求中断：'+error.message+'。已提交任务的进度会保留在聊天中。'});setBusy(false);
+      if(mine)void open(mine,false).catch(()=>{});
     }
   }
-  if (cur === mine) setBusy(false);
   loadThreads(); loadMem();
 }
 
@@ -1003,6 +1545,7 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
 
 (async () => {
   META = await (await fetch('/api/meta')).json();
+  $('#agent-switch').onchange=e=>newChat(e.target.value,dir);
   $('#model').innerHTML = Object.entries(META.models).map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
   if (!META.chars[char] || META.chars[char].hidden) char = visible()[0]?.[0] ?? Object.keys(META.chars)[0];
   if (!open_.size) open_.add(char);
@@ -1017,6 +1560,7 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
   });
   $('#gear').onclick = settingsPage;
   applySettings();
+  if(skin.theme==='chainsaw' && innerWidth>=1400) document.body.classList.add('dossier-open');
   if (!dir && META.settings.defaultDir) setDir(META.settings.defaultDir);
   $('#new').onclick = () => newChat(char, dir || META.home);
   $('#q').oninput = loadMem;
@@ -1058,7 +1602,7 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
 (() => {
   if(window.powerDesktop && !['extension','managed'].includes(localStorage.getItem('powerBrowserMode')))return;
   const el = (id) => document.getElementById(id);
-  let opened = false, seen = false, frame, polling = false, connecting = false, lastError = '', commands = Promise.resolve();
+  let opened = false, frame, polling = false, connecting = false, lastError = '', commands = Promise.resolve();
   const status = (text) => { el('bstatus').textContent = text; };
   async function api(action, args = {}) {
     const r = await fetch('/api/browser/panel', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action,args}) });
@@ -1097,7 +1641,7 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
   }
   window.openPowerBrowser = async () => {
     document.body.classList.remove('workspaceopen');
-    opened = true; seen = true; document.body.classList.add('browseropen');
+    opened = true; document.body.classList.add('browseropen');
     const state = await api('status');
     if(window.powerDesktop && localStorage.getItem('powerBrowserMode')!==state.mode){localStorage.setItem('powerBrowserMode',state.mode);sessionStorage.setItem('powerBrowserOpen','1');location.reload();return;}
     el('bmode').value=state.mode;
@@ -1120,7 +1664,9 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
   el('bimage').onpointerdown=(e)=>{if(frame?.started){pointerStart={x:e.clientX,y:e.clientY,pageId:frame.pageId};e.target.setPointerCapture(e.pointerId);}};
   el('bimage').onpointerup=(e)=>{if(!pointerStart)return;const start=pointerStart;pointerStart=null;if(frame?.pageId!==start.pageId)return;
     if(Math.hypot(e.clientX-start.x,e.clientY-start.y)<5)return;
-    dragged=true;const rect=e.target.getBoundingClientRect();command('drag',{x:(start.x-rect.left)*frame.width/rect.width,y:(start.y-rect.top)*frame.height/rect.height,toX:Math.max(0,(e.clientX-rect.left)*frame.width/rect.width),toY:Math.max(0,(e.clientY-rect.top)*frame.height/rect.height)});
+    dragged=true;
+    if(e.pointerType==='touch'){const s=frame.height/e.target.getBoundingClientRect().height;command('scroll',{x:(start.x-e.clientX)*s,y:(start.y-e.clientY)*s});return;}
+    const rect=e.target.getBoundingClientRect();command('drag',{x:(start.x-rect.left)*frame.width/rect.width,y:(start.y-rect.top)*frame.height/rect.height,toX:Math.max(0,(e.clientX-rect.left)*frame.width/rect.width),toY:Math.max(0,(e.clientY-rect.top)*frame.height/rect.height)});
   };
   el('bimage').onclick = (e) => {
     if (dragged) {dragged=false;return;}
@@ -1144,16 +1690,173 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
     else if (key === 'Tab' && e.shiftKey) key = 'Shift+Tab';
     if (['Enter','Tab','Shift+Tab','Backspace','Delete','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','Meta+A','Control+A'].includes(key)) { e.preventDefault(); e.stopPropagation(); command('key',{key}); }
   });
-  setInterval(async () => {
-    if (opened) return refresh();
-    if (!seen && !document.hidden) try { const d = await api('frame'); if (d.started) { opened=true; seen=true; document.body.classList.add('browseropen'); refresh(); } } catch {}
-  },300);
+  setInterval(() => { if(opened)void refresh(); },300);
   if(window.powerDesktop && sessionStorage.getItem('powerBrowserOpen')){sessionStorage.removeItem('powerBrowserOpen');window.openPowerBrowser().catch(e=>status(e.message));}
 })();
 </script>
-<script>window.powerContext=()=>({dir:THREADS.find(t=>t.id===cur)?.dir || META?.settings?.defaultDir || META?.home, char, parent:cur});</script>
+<script>window.powerOpenThread=(id)=>open(id);window.powerDesktop?.onOpenThread?.(id=>open(id));window.powerContext=()=>({dir:THREADS.find(t=>t.id===cur)?.dir || META?.settings?.defaultDir || META?.home, char, parent:cur});</script>
+<script src="/deployments-ui.js"></script>
+<script src="/teams-ui.js"></script>
 <script src="/workbench.js"></script>
 <script src="/native-browser.js"></script>
 <script src="/onboarding.js"></script>
+<script>
+// Workspace layout: moves existing controls (handlers stay attached) into a Codex-style frame.
+(() => {
+  const $ = (s) => document.querySelector(s), body = document.body, ctl = $('header .ctl');
+  const store = (k, v) => { try { v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
+  const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const switchLayout = (to) => { try { sessionStorage.setItem('powerDraft', $('#input').value); } catch {} store('powerLayout', to); location.reload(); };
+  try { const d = sessionStorage.getItem('powerDraft'); if (d) { $('#input').value = d; sessionStorage.removeItem('powerDraft'); } } catch {}
+  const mk = (tag, props, html) => Object.assign(document.createElement(tag), props, html ? { innerHTML: html } : {});
+
+  if (!document.documentElement.classList.contains('ws')) {
+    ctl.append(mk('button', { id: 'wslayout', title: '三栏工作区布局', onclick: () => switchLayout('workspace') }, '◫ 新版布局'));
+    return;
+  }
+
+  const RIGHT = ['browseropen', 'workspaceopen', 'memopen', 'pactopen', 'dossier-open'];
+  const narrow = matchMedia('(max-width:1099px)');
+  const rightOpen = () => RIGHT.some((c) => body.classList.contains(c));
+
+  // Sidebar toggle: collapses on desktop, slides over as a drawer on iPad / phone.
+  const side = mk('button', { id: 'wsside', className: 'wsicon', title: '侧边栏', ariaLabel: '显示 / 隐藏侧边栏' },
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>');
+  side.onclick = () => {
+    if (narrow.matches) return body.classList.toggle('ws-side-open');
+    body.classList.toggle('ws-side-closed'); store('powerSide', body.classList.contains('ws-side-closed') ? 'closed' : undefined);
+  };
+  $('header').prepend(side);
+  if (read('powerSide') === 'closed') body.classList.add('ws-side-closed');
+  const scrim = mk('div', { id: 'wsscrim', onclick: () => body.classList.remove('ws-side-open') });
+  body.append(scrim);
+  $('#tree').addEventListener('click', (e) => { if (narrow.matches && e.target.closest('[data-act="thread"]')) body.classList.remove('ws-side-open'); });
+
+  // New chat sits at the top of the sidebar, like Codex.
+  $('#new').textContent = '＋ 新对话';
+  $('aside .tag').after($('#new'));
+
+  // Model, effort and folder move under the message box.
+  const opts = mk('div', { id: 'wsopts' });
+  opts.append($('#dir'), $('#model'), $('#effort'));
+  $('#send').before(opts);
+
+  // Chat / preview switch for narrow screens; both panes stay mounted.
+  const pane = mk('div', { id: 'wspane', role: 'tablist' }, '<button data-p="chat" role="tab">对话</button><button data-p="preview" role="tab">预览</button>');
+  const paintPane = () => { for (const b of pane.children) b.classList.toggle('on', (b.dataset.p === 'preview') === body.classList.contains('ws-preview')); };
+  pane.onclick = (e) => { const p = e.target.dataset.p; if (!p) return; body.classList.toggle('ws-preview', p === 'preview'); paintPane(); };
+  body.append(pane);
+
+  // Header keeps preview toggles + ⋯; everything else goes into the menu (including buttons other scripts add later).
+  const KEEP = new Set(['browsert', 'workbencht', 'wsmore']);
+  const more = mk('button', { id: 'wsmore', className: 'wsicon', title: '更多', ariaLabel: '更多选项', ariaHasPopup: 'true' }, '⋯');
+  const menu = mk('div', { id: 'wsmenu', role: 'menu' });
+  const layoutBtn = mk('button', { id: 'wslayout', onclick: () => switchLayout('legacy') }, '↩︎ 切回旧版布局');
+  menu.append(layoutBtn);
+  body.append(menu);
+  const tidy = () => { for (const n of [...ctl.children]) if (!KEEP.has(n.id)) layoutBtn.before(n); if (more.parentNode !== ctl) ctl.append(more); else if (ctl.lastChild !== more) ctl.append(more); };
+  new MutationObserver(tidy).observe(ctl, { childList: true });
+  tidy();
+  const placeMenu = () => { const r = more.getBoundingClientRect(); menu.style.top = r.bottom + 6 + 'px'; menu.style.right = Math.max(8, innerWidth - r.right) + 'px'; };
+  more.onclick = (e) => { e.stopPropagation(); placeMenu(); menu.classList.toggle('on'); more.setAttribute('aria-expanded', menu.classList.contains('on')); };
+  document.addEventListener('click', (e) => { if (!menu.contains(e.target) || e.target.closest('button:not(select),a')) menu.classList.remove('on'); });
+  for (const [id, icon] of [['browsert', '🌐'], ['workbencht', '▣']]) { const b = $('#' + id); if (b) b.innerHTML = `${icon} <span>${b.textContent.replace(/^[^\p{L}\p{N}]+/u, '')}</span>`; }
+
+  // Resizable right pane; width is remembered per device.
+  const rz = mk('div', { id: 'wsresize', role: 'separator', ariaOrientation: 'vertical', ariaLabel: '拖动调整预览宽度', tabIndex: 0 });
+  body.append(rz);
+  const setW = (w) => { const max = innerWidth - ($('aside').offsetWidth || 0) - 380; w = Math.round(Math.min(Math.max(w, 320), Math.max(320, max))); body.style.setProperty('--rightw', w + 'px'); return w; };
+  const saved = Number(read('powerRightW')); if (saved) setW(saved);
+  rz.onpointerdown = (e) => {
+    rz.setPointerCapture(e.pointerId); rz.classList.add('drag'); body.classList.add('ws-resizing');
+    rz.onpointermove = (m) => setW(innerWidth - m.clientX);
+    rz.onpointerup = () => { rz.onpointermove = rz.onpointerup = null; rz.classList.remove('drag'); body.classList.remove('ws-resizing'); store('powerRightW', parseInt(getComputedStyle(body).getPropertyValue('--rightw'))); dispatchEvent(new Event('resize')); };
+  };
+  rz.onkeydown = (e) => { const cur = $('#browserpanel').offsetWidth || $('#workbench')?.offsetWidth || 500; if (e.key === 'ArrowLeft') store('powerRightW', setW(cur + 40)); if (e.key === 'ArrowRight') store('powerRightW', setW(cur - 40)); };
+
+  // Opening a preview on a narrow screen shows it; closing it returns to the chat.
+  let wasOpen = rightOpen();
+  new MutationObserver(() => { const o = rightOpen(); if (o !== wasOpen) { wasOpen = o; body.classList.toggle('ws-preview', o && narrow.matches); paintPane(); } }).observe(body, { attributes: true, attributeFilter: ['class'] });
+  narrow.addEventListener('change', () => body.classList.remove('ws-side-open'));
+  paintPane();
+
+  // ⋯ menu: one reliable way back to the pre-redesign look.
+  layoutBtn.after(mk('button', { id: 'wsprev', onclick: () => restorePrevAppearance() }, '⟲ 恢复改版前外观'));
+
+  // Resizable sidebar (desktop); double-click resets.
+  const srz = mk('div', { id: 'wssideresize', role: 'separator', ariaOrientation: 'vertical', ariaLabel: '拖动调整侧边栏宽度', tabIndex: 0 });
+  body.append(srz);
+  const setSide = (w) => { w = Math.round(Math.min(Math.max(w, 200), 440)); body.style.setProperty('--sidew', w + 'px'); return w; };
+  const savedSide = Number(read('powerSideW')); if (savedSide) setSide(savedSide);
+  const sideDone = () => { store('powerSideW', parseInt(getComputedStyle(body).getPropertyValue('--sidew'))); dispatchEvent(new Event('resize')); };
+  srz.onpointerdown = (e) => {
+    srz.setPointerCapture(e.pointerId); srz.classList.add('drag'); body.classList.add('ws-resizing');
+    srz.onpointermove = (m) => setSide(m.clientX);
+    srz.onpointerup = () => { srz.onpointermove = srz.onpointerup = null; srz.classList.remove('drag'); body.classList.remove('ws-resizing'); sideDone(); };
+  };
+  srz.ondblclick = () => { body.style.removeProperty('--sidew'); store('powerSideW'); dispatchEvent(new Event('resize')); };
+  srz.onkeydown = (e) => { const w = $('aside').offsetWidth; if (e.key === 'ArrowLeft') { setSide(w - 20); sideDone(); } if (e.key === 'ArrowRight') { setSide(w + 20); sideDone(); } };
+
+  // Sidebar search: characters, group chats and conversations across every project.
+  const mac = /Mac|iP/.test(navigator.platform);
+  const sbox = mk('div', { id: 'wssearch' }, `<input type="search" placeholder="搜索角色和对话" aria-label="搜索角色和对话" autocomplete="off"><kbd>${mac ? '⌘K' : 'Ctrl K'}</kbd>`);
+  const results = mk('div', { id: 'wsresults', hidden: true, role: 'listbox' });
+  $('#new').after(sbox); $('#tree').before(results);
+  const sin = sbox.querySelector('input');
+  let kb = -1;
+  const ago = (iso) => { const m = (Date.now() - Date.parse(iso)) / 6e4; return !(m >= 0) ? '' : m < 60 ? Math.max(1, m | 0) + ' 分钟' : m < 1440 ? (m / 60 | 0) + ' 小时' : (m / 1440 | 0) + ' 天'; };
+  function paintSearch() {
+    const q = sin.value.trim().toLowerCase();
+    results.hidden = !q; $('#tree').hidden = !!q; kb = -1;
+    if (!q || !META) return;
+    const has = (...xs) => xs.some((x) => String(x ?? '').toLowerCase().includes(q));
+    const chars = visible().filter(([k, x]) => has(k, nm(k), x.role, x.group, x.engine));
+    const threads = THREADS.filter((t) => !t.archived && has(t.title, t.char && nm(t.char), t.members?.map(nm).join(' '), t.dir)).sort((a, b) => (b.updated || '').localeCompare(a.updated || '')).slice(0, 60);
+    const unread = (on) => (on ? '<i class="unread" role="img" aria-label="未读"></i>' : '');
+    results.innerHTML = (chars.length ? '<div class="sec">角色</div>' + chars.map(([k, x]) => `<div class="wshit" role="option" data-c="${esc(k)}" style="--k:${look(k).k}">${badge(k, true)}<div class="who2"><b>${esc(nm(k))}</b><small>${esc(x.group)} · ${esc(x.role)}</small></div></div>`).join('') : '') +
+      (threads.length ? '<div class="sec">对话</div>' + threads.map((t) => `<div class="wshit ${t.id === cur ? 'on' : ''}" role="option" data-id="${t.id}">${t.members?.length > 1 ? '<span class="gtag">群</span>' : badge(t.char, true)}<div class="who2"><b>${t.running ? '<span class="dot"></span>' : ''}${esc(t.title)}</b><small>${esc(t.members?.length > 1 ? t.members.map(nm).join('、') : nm(t.char))} · ${ago(t.updated)}</small></div>${unread(t.unread)}</div>`).join('') : '') ||
+      '<div class="wsnone">没有找到匹配的角色或对话</div>';
+  }
+  const go = (el) => {
+    if (!el) return;
+    if (el.dataset.id) open(el.dataset.id); else { open_.add(el.dataset.c); switchTo(el.dataset.c); }
+    sin.value = ''; paintSearch(); if (narrow.matches) body.classList.remove('ws-side-open');
+  };
+  sin.oninput = paintSearch;
+  results.onclick = (e) => go(e.target.closest('.wshit'));
+  sin.onkeydown = (e) => {
+    const hits = [...results.querySelectorAll('.wshit')];
+    if (e.key === 'Escape') { sin.value = ''; paintSearch(); sin.blur(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!hits.length) return; kb = (kb + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length; hits.forEach((h, i) => h.classList.toggle('kb', i === kb)); hits[kb].scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go(hits[Math.max(kb, 0)]); }
+  };
+  // Keep results fresh while agents finish in the background.
+  new MutationObserver(() => { if (sin.value.trim()) paintSearch(); }).observe($('#tree'), { childList: true });
+
+  // Shortcuts: ⌘K search · ⌘⇧[ / ⌘⇧] previous / next conversation in the sidebar · ⌘B sidebar.
+  document.addEventListener('keydown', (e) => {
+    const mod = mac ? e.metaKey : e.ctrlKey;
+    if (!mod || e.altKey) return;
+    if (e.key.toLowerCase() === 'k' && !e.shiftKey) {
+      e.preventDefault();
+      if (narrow.matches) body.classList.add('ws-side-open'); else if (body.classList.contains('ws-side-closed')) side.click();
+      sin.focus(); sin.select();
+    } else if (e.key.toLowerCase() === 'b' && !e.shiftKey && !e.target.closest?.('textarea,input')) { e.preventDefault(); side.click(); }
+    else if (e.shiftKey && (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
+      const rows = [...$('#tree').querySelectorAll('[data-act="thread"]')];
+      if (!rows.length) return;
+      e.preventDefault();
+      const i = rows.findIndex((r) => r.dataset.id === cur);
+      const n = i < 0 ? 0 : (i + (e.code === 'BracketRight' ? 1 : -1) + rows.length) % rows.length;
+      open(rows[n].dataset.id); rows[n].scrollIntoView({ block: 'nearest' });
+    }
+  });
+
+  // Fold very tall user prompts (pasted logs, task briefs); click to expand.
+  const fold = (root) => { for (const u of root.querySelectorAll?.('.user:not(.wsopen)') ?? []) { u.classList.add('wsclip'); if (u.scrollHeight <= u.clientHeight + 8) u.classList.remove('wsclip'); } };
+  new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) fold(n.matches('.user') ? n.parentNode : n); }).observe($('#chat'), { childList: true });
+  $('#chat').addEventListener('click', (e) => { const u = e.target.closest('.user.wsclip'); if (u) { u.classList.remove('wsclip'); u.classList.add('wsopen'); } });
+})();
+</script>
 </body>
 </html>

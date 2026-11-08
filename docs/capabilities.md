@@ -87,3 +87,9 @@ Power.app now uses Electron WebContentsView to embed a real Chromium page beside
 The app shell and website tabs have separate persistent sessions. Website renderers have Node integration disabled, sandboxing/context isolation enabled and no Power control API. The agent adapter filters Chromium targets to the browser views, excluding the chat renderer. Native user input hands control back to the user; agent-generated input does not trigger a false takeover.
 
 Build with `npm run desktop:build`, launch with `./power app`. The previous app is retained as a timestamped backup in `~/Applications`. The older web-only interface retains the screenshot/extension fallback; the native browser is in Power.app. `npm run test:desktop` tests real Electron tabs, agent navigation/form input, tab creation/selection, target isolation and non-destructive disconnect.
+
+## Local model API keys (2026-10-25)
+
+Settings → 模型账号 accepts an OpenAI key for Codex and an Anthropic key for Claude. Each installed character independently uses either its existing CLI login (default) or the saved API key. The choice applies to new turns; switching a character clears its reusable CLI session. OpenAI credentials live in a separate `~/.power/model-auth/codex-api` CLI home, while Anthropic's key is saved as a user-only local file; neither is returned by the settings API. The Test button makes a real provider request (Codex may use a small amount of API quota). A missing key fails the selected turn rather than reverting to subscription login. Image generation still uses the separate subscription path.
+
+Keys are local to each Power installation. Do not paste them into chat or share the data directory. A selected CLI child receives its key through its own environment or CLI credential home, so that process and programs it starts have access to it; use a trusted local machine and CLI installation.

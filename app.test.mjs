@@ -26,8 +26,16 @@ const texts = (events) => events.filter((e) => e.t === 'text').map((e) => e.d).j
 
 before(async () => {
   writeFileSync(join(home, 'settings.json'), JSON.stringify({ personaPack: 'default', notify: false, turnTimeoutMin: 0.05 }));
-  server = spawn(process.execPath, [join(DIR, 'app.mjs')], { env: { ...process.env, POWER_HOME: home, POWER_PORT: String(port) }, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) { try { await fetch(url + '/api/meta'); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+  let startupError='';
+  server = spawn(process.execPath, [join(DIR, 'app.mjs')], { env: { ...process.env, POWER_HOME: home, POWER_PORT: String(port) }, stdio: ['ignore','ignore','pipe'] });
+  server.stderr.on('data',b=>{startupError=(startupError+b).slice(-4000);});
+  let ready=false;
+  for (let i = 0; i < 200; i++) {
+    if(server.exitCode!==null)throw Error('Test server exited: '+startupError);
+    try { const r=await fetch(url + '/api/meta');if(r.ok){ready=true;break;} } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.ok(ready,'Test server did not become ready: '+startupError);
   // Fake agents: echo the last line of the prompt; one that says hi; one that never finishes in time.
   for (const [name, body] of [['echo', 'printf "echo:%s" "$(printf "%s" "$1" | tail -n 1)"'], ['hi', 'echo "hi from $0"'], ['slow', 'sleep 30; echo late']])
     await api('/api/custom', { name, bin: script(`${name}.sh`, body), args: '{prompt}' });

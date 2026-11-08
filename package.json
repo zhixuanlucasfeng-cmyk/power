@@ -3,6 +3,7 @@
   "version": "0.4.0",
   "description": "Your agents, one room: Claude Code, Codex, Hermes, opencode and every agent CLI on your Mac in one desktop app, with group chat, persona packs and Obsidian memory.",
   "scripts": {
+    "agno:setup": "node agno/setup.mjs",
     "test": "node --test",
     "test:browser": "POWER_TEST_BROWSER=1 node --test browser.test.mjs",
     "browser:install": "playwright-core install chromium",
@@ -10,7 +11,9 @@
     "desktop:start": "electron desktop/main.cjs",
     "test:desktop": "POWER_TEST_DESKTOP=1 node --test desktop-browser.test.mjs",
     "windows:build": "node desktop/build-windows.mjs",
-    "start": "node desktop/launch.mjs"
+    "start": "node desktop/launch.mjs",
+    "control": "node control-cli.mjs",
+    "group": "node control-cli.mjs --group"
   },
   "keywords": [
     "claude-code",

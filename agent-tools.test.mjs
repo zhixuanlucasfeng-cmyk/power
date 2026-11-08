@@ -12,7 +12,7 @@ function setup(t) {
   mkdirSync(uploads); mkdirSync(dir);
   const events = [], browserCalls = [], released = [];
   const runtime = createAgentTools({ home, uploads, emit: (thread, e) => events.push({ thread, ...e }), notify() {},
-    browser: { call: async (...a) => { browserCalls.push(a); return { content: [] }; }, release: (id) => released.push(id) },
+    browser: { call: async (...a) => { browserCalls.push(a); return { content: [] }; }, handoff:async id=>browserCalls.push([id,'handoff']),resume:async id=>browserCalls.push([id,'resume']),release: (id) => released.push(id) },
     scheduler: { list: () => [], upsert: (x) => x }, confirm: async () => false });
   const session = runtime.start({ thread: 'test-thread', char: 'test-char', dir });
   t.after(() => { session.close(); rmSync(home, { recursive: true, force: true }); });
@@ -25,7 +25,8 @@ test('login handoff waits for a human, pauses execution and blocks browser actio
   await new Promise((r) => setImmediate(r));
   assert.equal(browserCalls[0][1], 'show');
   assert.equal(session.waiting(), true);
-  assert.equal(events[0].t, 'input_request');
+  assert.ok(events.some(e=>e.t==='input_request'));
+  assert.equal(browserCalls[1][1],'handoff');
   const q = runtime.listQuestions()[0];
   assert.equal(q.session, undefined);
   await assert.rejects(runtime.call(session.token, 'browser', { action: 'browser_click', args: {} }), /等待用户/);
@@ -33,6 +34,7 @@ test('login handoff waits for a human, pauses execution and blocks browser actio
   runtime.answer(q.id, { answer: '已完成，继续' });
   const result = JSON.parse((await pending).content[0].text);
   assert.equal(result.cancelled, false);
+  assert.equal(browserCalls.at(-1)[1],'resume');
   assert.equal(session.waiting(), false);
   assert.ok(session.waitedMs() >= 10);
   assert.equal(runtime.listQuestions().length, 0);

@@ -19,7 +19,7 @@ export async function connectEmbeddedBrowser(home) {
   if(key==='on')return (name,listener)=>{if(name==='page')target.on(name,p=>{void refresh().then(()=>{if(owned.has(p))listener(p);}).catch(()=>{});});else target.on(name,listener);return proxy;};
   const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
  }});
- return {context:proxy,disconnect:()=>browser.close(),automation:active=>rpc('automation',{active}),
+ return {context:proxy,disconnect:()=>browser.close(),automation:active=>rpc('automation',{active}),resume:()=>rpc('resume'),handoff:()=>rpc('takeover'),
   async active(){const s=await refresh();const t=s.targets.find(t=>t.id===s.active);for(const p of pages())if(await targetId(p)===t?.targetId)return p;},
   async select(page){const s=await refresh(),id=await targetId(page),t=s.targets.find(t=>t.targetId===id);if(t)await rpc('select',{id:t.id});await rpc('show');},
  };

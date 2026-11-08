@@ -2,7 +2,7 @@
 // Stored in ~/.power/schedules.json; each task keeps one thread so its history reads like a normal chat.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 
 // Is task s due at time `now`? daily: at/after HH:MM on chosen weekdays, once per day. monthly: same, on day 1–28. every: N minutes apart.
 export function isDue(s, now = new Date()) {
@@ -24,8 +24,13 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
 
   const due = isDue;
 
+  const blocked = s => {
+    if (busy.has(s.id) || running.has(s.thread)) return true;
+    try{if(JSON.parse(readFileSync(join(home,'pending-logins.json'),'utf8')).some(q=>q.thread===s.thread))return true;}catch{}
+    try { return JSON.parse(readFileSync(join(home,'threads',`${s.thread}.json`),'utf8')).task?.status === 'waiting_user'; } catch { return false; }
+  };
   async function run(s) {
-    if (busy.has(s.id)) return;
+    if (blocked(s)) return;
     busy.add(s.id);
     const list = load(), cur = list.find((x) => x.id === s.id);
     if (cur) { cur.lastRun = new Date().toISOString(); save(list); }
@@ -36,38 +41,65 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
       for (let attempt = 1; ; attempt++) {
         try {
           const prep = prepareChat({ thread: thread ?? t?.id, text: s.text, char: s.char, members: s.members, mode: 'auto', source: 'schedule' });
+          prep.scheduleId = s.id;
+          const started=load(), current=started.find(x=>x.id===s.id);
+          if(current){current.thread=prep.t.id;save(started);}
           if (!thread && !t) prep.t.title = `⏰ ${s.name}`;
           ({ t, reply } = await runChat(prep));
-          if (!t.events.findLast?.((e) => e.t === 'done')?.error || attempt >= 3) break;
-        } catch (e) { if (attempt >= 3) throw e; }
+          if (s.sendPolicy || t.task?.status === 'waiting_user' || !t.events.findLast?.((e) => e.t === 'done')?.error || attempt >= 3) break;
+        } catch (e) { if (s.sendPolicy || attempt >= 3) throw e; }
         await new Promise((r) => setTimeout(r, 30000 * attempt));
       }
       const after = load(), x = after.find((y) => y.id === s.id);
-      if (x) { x.thread = t.id; x.lastResult = reply.slice(0, 300); save(after); }
-      notify(`⏰ ${s.name}`, reply || '完成了');
+      if (x) { x.thread = t.id; x.lastResult = (t.task?.summary || t.task?.error || reply).slice(0, 2000); x.lastStatus=t.task?.status || 'completed'; save(after); }
+      if(t.task?.status !== 'waiting_user') notify(`⏰ ${s.name}`, t.task?.summary || t.task?.error || reply || '完成了', t.id);
     } catch (e) {
       log(`schedule ${s.name}: ${e.message}`);
-      notify(`⏰ ${s.name} 失败了`, `重试 3 次仍失败：${e.message}`);
+      notify(`⏰ ${s.name} 失败了`, s.sendPolicy ? `任务已停止以避免重复发布：${e.message}` : `重试 3 次仍失败：${e.message}`);
     } finally { busy.delete(s.id); }
   }
 
-  setInterval(() => { for (const s of load()) if (due(s)) run(s); }, 30000);
+  const timer=setInterval(() => { for (const s of load()) if (due(s)) run(s); }, 30000);timer.unref();
 
   return {
     list: load,
-    upsert(b) {
+    recordResult(id,t,reply){const list=load(),s=list.find(x=>x.id===id);if(s){s.thread=t.id;s.lastStatus=t.task?.status||'completed';s.lastResult=(t.task?.summary||t.task?.error||reply||'').slice(0,2000);save(list);}},
+    close: () => clearInterval(timer),
+    upsert(b, {allowSendPolicy=false}={}) {
       const list = load(), s = list.find((x) => x.id === b.id) ?? { id: randomUUID().slice(0, 8), enabled: true };
       Object.assign(s, {
         name: String(b.name ?? s.name ?? '定时任务').slice(0, 40), text: String(b.text ?? s.text ?? '').slice(0, 4000),
         char: b.members?.length > 1 ? undefined : b.char ?? s.char, members: b.members?.length > 1 ? b.members.slice(0, 8) : undefined,
         when: b.when ?? s.when ?? { type: 'daily', time: '08:00' }, enabled: b.enabled ?? s.enabled,
       });
+      if(allowSendPolicy && Object.hasOwn(b,'sendPolicy')) {
+        const p=b.sendPolicy;
+        if(p!==null && (p?.platform!=='Reddit' || !/^[\w-]{3,20}$/.test(p.account||'') || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(p.domain||'') || p.maxPerDay!==1)) throw Error('仅支持指定 Reddit 账号/项目每天一篇的授权');
+        if(p) new Intl.DateTimeFormat('en-CA',{timeZone:p.timezone}).format();
+        s.sendPolicy=p;
+      }
       if (!list.includes(s)) list.push(s);
       save(list);
       return s;
     },
     remove(id) { save(load().filter((x) => x.id !== id)); },
-    runNow(id) { const s = load().find((x) => x.id === id); if (s) run(s); return !!s; },
+    runNow(id) { const s = load().find((x) => x.id === id); if (!s || blocked(s)) return false; void run(s); return true; },
+    // The host grants this scope, never an agent tool argument. Reserve before any external write.
+    authorizeSend(id, request, taskId, now=new Date()) {
+      const list=load(),s=list.find(x=>x.id===id);
+      if(!s || !s.enabled) return false;
+      const p=s.sendPolicy;if(!p)return null;
+      const recipient=String(request.recipient||''),text=String(request.text||'');
+      const urls=recipient.match(/https?:\/\/[^\s）)]+/g)||[];
+      const target=urls.length===1?URL.parse(urls[0]):null;
+      const account=recipient.match(/\bu\/([\w-]+)/)?.[1];
+      const domains=(text.match(/https?:\/\/[^\s）)]+/g)||[]).map(u=>URL.parse(u)?.hostname);
+      if(!taskId || request.platform!=='Reddit' || account!==p.account || !target || !['reddit.com','www.reddit.com','old.reddit.com'].includes(target.hostname) || !/^\/r\/[A-Za-z0-9_]+\/?$/.test(target.pathname) || !domains.includes(p.domain))return false;
+      const day=new Intl.DateTimeFormat('en-CA',{timeZone:p.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+      const hash=createHash('sha256').update(JSON.stringify([request.platform,recipient,text])).digest('hex');
+      if(s.sendGrant?.day===day)return s.sendGrant.taskId===taskId && s.sendGrant.hash===hash;
+      s.sendGrant={day,hash,taskId,at:now.toISOString()};save(list);return true;
+    },
     due,
   };
 }

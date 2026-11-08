@@ -1,4 +1,4 @@
-const {app,BrowserWindow,WebContentsView,ipcMain,dialog,Menu,session,webContents,shell}=require('electron');
+const {app,BrowserWindow,WebContentsView,ipcMain,dialog,Menu,session,webContents,shell,Notification}=require('electron');
 const {join}=require('node:path');const {homedir}=require('node:os');const fs=require('node:fs');const {randomUUID}=require('node:crypto');const {createServer}=require('node:http');
 const {webURL,bounds}=require('./policy.cjs');
 const home=process.env.POWER_HOME||join(homedir(),'.power');
@@ -30,6 +30,11 @@ function addTab(url='about:blank'){
 async function action(name,args={}){
  const wc=tabs.get(active)?.webContents;
  switch(name){
+ case 'notify':{
+   if(!Notification.isSupported())throw Error('Notifications unavailable');
+   const notice=new Notification({title:String(args.title||'Power').slice(0,160),body:String(args.body||'').slice(0,400)});
+   notice.on('click',()=>{win?.show();win?.focus();if(/^[0-9a-f-]{36}$/.test(args.thread))win?.webContents.send('power-open-thread',args.thread);});notice.show();return {};
+ }
  case 'openLogin':{const u=new URL(args.url);if(u.protocol!=='https:'||!['auth.openai.com','auth0.openai.com','chatgpt.com','openai.com'].includes(u.hostname)||u.username||u.password)throw new Error('Invalid login URL');await shell.openExternal(u.href);return {};}
  case 'openChromeExtension':await shell.openExternal('https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm');return {};
  case 'state':return state();

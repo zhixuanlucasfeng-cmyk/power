@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 const ui = readFileSync(new URL('./ui.html', import.meta.url), 'utf8');
-const source = ui.slice(ui.indexOf('async function open(id,'), ui.indexOf('async function poll(id)'));
+const source = ui.slice(ui.indexOf('async function open(id,'), ui.indexOf('async function poll('));
 async function check({ hidden=false, focused=true, markRead=true }={}) {
   const writes=[];
-  const ctx={cur:null,turn:null,group:null,dir:'~',THREADS:[],document:{hidden,hasFocus:()=>focused},
-    $:()=>({}),setBusy(){},render(){},setDir(){},loadThreads(){},
+  const ctx={chatView:0,cur:null,turn:null,group:null,dir:'~',THREADS:[],document:{hidden,hasFocus:()=>focused},
+    $:()=>({}),setBusy(){},render(){},setDir(){},loadThreads(){},maybeOpenTask(){},
     fetch:async (url,options)=> { if(options) writes.push(JSON.parse(options.body)); return {json:async()=>({id:'one',unread:true,updated:'version-1',events:[]})}; }};
   await runInNewContext(source+'\nopen("one", '+markRead+')',ctx);
   return writes;

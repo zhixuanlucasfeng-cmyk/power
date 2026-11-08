@@ -1,0 +1,33 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer } from 'node:net';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn){for(let i=0;i<100;i++){const value=await fn();if(value)return value;await sleep(100);}throw Error('Timed out');}
+test('HTTP recovery after real server crash keeps the thread, blocks a live orphan and never replays completed work',{skip:process.platform==='win32',timeout:45000},async t=>{
+ const home=mkdtempSync(join(tmpdir(),'power-restart-')),probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(r=>probe.close(r));
+ const url=`http://127.0.0.1:${port}`;let server,pid;
+ const api=async(path,body)=>{const r=await fetch(url+'/api/'+path,body?{method:'POST',body:JSON.stringify(body)}:{});return r.json();};
+ const start=async()=>{server=spawn(process.execPath,[new URL('./app.mjs',import.meta.url).pathname],{env:{...process.env,POWER_HOME:home,POWER_PORT:String(port)},stdio:'ignore'});await until(async()=>{try{return (await fetch(url+'/api/meta')).ok;}catch{return false;}});};
+ const stop=async()=>{const closed=once(server,'exit');server.kill('SIGKILL');await closed;};
+ t.after(async()=>{if(pid)try{process.kill(-pid,'SIGKILL');}catch{}if(server?.exitCode===null&&server?.signalCode===null)await stop();rmSync(home,{recursive:true,force:true});});
+ writeFileSync(join(home,'settings.json'),JSON.stringify({notify:false,personaPack:'default',turnTimeoutMin:1}));
+ const bin=join(home,'fixture.sh'),marker=join(home,'ran');writeFileSync(bin,`#!/bin/sh\nif [ ! -f '${marker}' ]; then touch '${marker}'; sleep 30; fi\necho 'recovered once'\n`,{mode:0o755});
+ await start();await api('custom',{name:'recovery-fixture',bin,args:'{prompt}'});
+ const [created]=await api('jobs',{dir:home,char:'c-recovery-fixture',isolate:false,tasks:[{prompt:'test recovery'}]});
+ const running=await until(async()=>{const j=(await api('jobs')).jobs[0];if(!j?.childThread)return false;const th=await api('thread/'+j.childThread);if(th.runner?.pid){pid=th.runner.pid;return j;}return false;});
+ await until(()=>existsSync(marker));await stop();await start();
+ assert.equal((await api('jobs')).jobs[0].status,'interrupted');
+ assert.match((await api('jobs',{action:'resume',id:created.id})).error,/旧执行进程/);
+ process.kill(-pid,'SIGKILL');await until(()=>{try{process.kill(pid,0);return false;}catch{return true;}});pid=null;
+ const resumed=await api('jobs',{action:'resume',id:created.id});assert.equal(resumed.id,created.id);
+ const complete=await until(async()=>{const j=(await api('jobs')).jobs[0];if(j.status==='failed')throw Error(JSON.stringify(j));return j.status==='completed'?j:false;});
+ assert.equal(complete.childThread,running.childThread);assert.equal(complete.attempt,2);assert.match(complete.result,/recovered once/);
+ const thread=await api('thread/'+running.childThread);assert.equal(thread.events.filter(e=>e.t==='user').length,2);
+ await stop();const jobs=JSON.parse(readFileSync(join(home,'jobs.json'),'utf8'));jobs[0].status='running';writeFileSync(join(home,'jobs.json'),JSON.stringify(jobs));await start();
+ assert.equal((await api('jobs')).jobs[0].status,'completed');assert.equal((await api('thread/'+running.childThread)).events.filter(e=>e.t==='user').length,2);
+});
