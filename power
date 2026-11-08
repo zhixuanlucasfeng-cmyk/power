@@ -54,6 +54,8 @@ PL
   exit 0
 fi
 
+case "$1" in jobs|fanout|job|diff|draft|merge|github|schedules|usage|chars|help) exec node "$DIR/power-ctl.mjs" "$@" ;; esac
+
 if [ "$1" = app ]; then
   [ -d "$HOME/Applications/Power.app" ] || (cd "$DIR" && node desktop/build.mjs)
   "$DIR/power" service ensure
