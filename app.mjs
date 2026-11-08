@@ -22,6 +22,7 @@ import { usage } from './usage.mjs';
 import * as GH from './github.mjs';
 import { transcribe } from './dictate.mjs';
 import { resumeCommand, openInTerminal } from './terminal.mjs';
+import * as SSH from './ssh.mjs';
 import { jobDiff, mergeJob, commitJob, draftCommit } from './worktree-merge.mjs';
 import { processIdentity, runnerAlive } from './process-identity.mjs';
 import { createDeployments } from './deployments.mjs';
@@ -286,7 +287,11 @@ function runTurn(t, c, { prompt, session, model, effort, ask, files, character, 
     extra: isClaude ? ['--plugin-dir', DIR, ...(CLAUDE_MEM ? ['--plugin-dir', CLAUDE_MEM] : []), '--setting-sources', 'project,local', '--permission-mode', 'auto', '--add-dir', dir, '--add-dir', UPLOADS,
       ...(existsSync(MAIN_MEMORY) ? ['--add-dir', MAIN_MEMORY] : []), ...(vaultOf() ? ['--add-dir', vaultOf()] : []), ...((m) => (m ? ['--mcp-config', m] : []))(mcpConfig()), '--chrome'] : [],
   });
-  const bin = binOf(c);
+  let bin = binOf(c);
+  if (t.host) { // remote chat over SSH: the host's own agent CLI, without local-only Power tools and plugins
+    const rc = ADAPTERS[c.engine].run({ prompt: c.engine === 'claude' ? prompt : voiced(c, prompt), model, effort, session, system: isClaude ? `Your name here is ${display(c)}. ` + (c.prompt ?? '') : undefined, extra: [] });
+    cmd.args = SSH.remoteArgs(t.host, t.dir, [ADAPTERS[c.engine]?.bins?.[0] || bin, ...rc.args]); cmd.cwd = homedir(); bin = process.env.POWVY_SSH_BIN || 'ssh';
+  }
   return new Promise((resolve) => {
     if (!bin) { const error = `找不到 ${c.engine}，点「重新扫描」看看`; emit({ t: 'done', error }); return resolve({ session: null, error }); }
     const st = {}, started = Date.now();
@@ -376,12 +381,13 @@ function prepareChat(body, {resume=false,teamRun=false}={}) {
   const effort = c?.engine === 'claude' ? body.effort || c.effort || 'medium'
     : m ? (m.efforts.includes(body.effort) ? body.effort : m.efforts.includes(c.effort) ? c.effort : undefined) : undefined;
   if (c?.engine === 'claude' && (!MODELS[model] || !EFFORTS.has(effort))) throw new ChatError(400, 'bad model');
-  if (body.dir) t.dir = body.dir;
+  if (!thread && body.host && !group) { SSH.remoteArgs(body.host, body.dir, ['x']); t.host = body.host; t.dir = String(body.dir); } // remote chat: folder lives on that SSH host
+  if (body.dir && !t.host) t.dir = body.dir;
   t.dir ??= loadSettings().defaultDir || homedir();
   if(!thread&&!group&&t.dir===homedir()){t.dir=join(HOME,'tasks',t.id);mkdirSync(t.dir,{recursive:true});}
-  if (!existsSync(t.dir)) throw new ChatError(400, `文件夹不存在：${t.dir}`);
+  if (!t.host && !existsSync(t.dir)) throw new ChatError(400, `文件夹不存在：${t.dir}`);
   const files = (Array.isArray(body.files) ? body.files : []).filter((f) => typeof f === 'string' && f.startsWith(UPLOADS + '/') && existsSync(f)).slice(0, 10);
-  if (!group) addProject(char, t.dir);
+  if (!group && !t.host) addProject(char, t.dir);
   t.updated = new Date().toISOString();
   const auth = Object.fromEntries((group?t.members:[char]).map(id=>[id,authMode(id)]));
   t.authModes??={};
@@ -1078,6 +1084,7 @@ createServer(async (req, res) => {
       return json(res, 200, {});
     }
     if (p === '/api/usage') return json(res, 200, usage());
+    if (p === '/api/ssh/hosts') return json(res, 200, { hosts: SSH.hosts() });
     if (p === '/api/terminal' && req.method === 'POST') {
       const { id } = await readBody(req); if (!ID_RE.test(id || '') || !existsSync(threadFile(id))) return json(res, 404, { error: '找不到对话' });
       const t = loadThread(id), c = allChars()[t.char]; if (!c || t.members?.length > 1) return json(res, 400, { error: '群聊不能在终端里打开' });
