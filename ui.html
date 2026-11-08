@@ -1009,6 +1009,7 @@ function threadMenu(id, x, y) {
     { icon: '●', label: t.unread ? '标为已读' : '标为未读', run: () => meta(id, { unread: !t.unread }) },
     ...(projs.length ? [{ icon: '📁', label: '移到项目', sub: [...projs.map((d) => ({ icon: d === t.dir ? '✓' : '', label: base(d), run: () => meta(id, { dir: d }) })), '-',
       { icon: '＋', label: '新的项目文件夹…', run: () => pickFolder(async (d) => { await addProject(t.char, d); meta(id, { dir: d }); }) }] }] : []),
+    { icon: '⌨', label: '在终端里继续', run: async () => { const r = await (await fetch('/api/terminal', { method: 'POST', body: JSON.stringify({ id }) })).json(); if (r.error) alert(r.error); else if (!r.opened) navigator.clipboard.writeText(r.command); } },
     { icon: '⑂', label: '分叉一份', run: async () => { const r = await (await fetch('/api/fork', { method: 'POST', body: JSON.stringify({ id }) })).json(); await loadThreads(); open(r.id); } },
     '-',
     { icon: '⧉', label: '复制', sub: [

@@ -21,6 +21,7 @@ import { createJobs } from './jobs.mjs';
 import { usage } from './usage.mjs';
 import * as GH from './github.mjs';
 import { transcribe } from './dictate.mjs';
+import { resumeCommand, openInTerminal } from './terminal.mjs';
 import { jobDiff, mergeJob, commitJob, draftCommit } from './worktree-merge.mjs';
 import { processIdentity, runnerAlive } from './process-identity.mjs';
 import { createDeployments } from './deployments.mjs';
@@ -1077,6 +1078,12 @@ createServer(async (req, res) => {
       return json(res, 200, {});
     }
     if (p === '/api/usage') return json(res, 200, usage());
+    if (p === '/api/terminal' && req.method === 'POST') {
+      const { id } = await readBody(req); if (!ID_RE.test(id || '') || !existsSync(threadFile(id))) return json(res, 404, { error: '找不到对话' });
+      const t = loadThread(id), c = allChars()[t.char]; if (!c || t.members?.length > 1) return json(res, 400, { error: '群聊不能在终端里打开' });
+      const r = resumeCommand(c.engine, t.dir || homedir(), t.sessions?.[t.char]);
+      return json(res, 200, { ...(await openInTerminal(r.command)), resumed: r.resumed });
+    }
     if (p === '/api/dictate' && req.method === 'POST') { // local whisper.cpp transcription; audio never leaves the Mac
       const chunks=[];let n=0;for await(const c of req){n+=c.length;if(n>25<<20)return json(res,413,{error:'录音太长'});chunks.push(c);}
       return json(res,200,await transcribe(Buffer.concat(chunks),url.searchParams.get('lang')||'auto').then(text=>({text}),e=>({error:e.message})));
