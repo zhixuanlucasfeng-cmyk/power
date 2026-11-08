@@ -1083,6 +1083,9 @@ createServer(async (req, res) => {
       const t = loadThread(id); t.title = name; saveThread(t);
       return json(res, 200, {});
     }
+    if (p === '/user-theme.css') { // your own CSS on top of every Power theme (~/.power/theme.css); empty when absent
+      const f = join(HOME, 'theme.css'); res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' }); return res.end(existsSync(f) ? readFileSync(f) : '');
+    }
     if (p === '/api/usage') return json(res, 200, usage());
     if (p === '/api/ssh/hosts') return json(res, 200, { hosts: SSH.hosts() });
     if (p === '/api/terminal' && req.method === 'POST') {
