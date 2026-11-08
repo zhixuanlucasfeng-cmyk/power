@@ -22,6 +22,15 @@
 - **Phone (Telegram).** Pair a bot you create with @BotFather; message the crew from your phone, and tap Send/Cancel on confirmation cards there.
 - **Send confirmation cards.** Before an agent sends a message or post for you it calls `confirm_send`; a card pops up in the app (and on your phone) and nothing goes out until you tap Send.
 - **Right-click menus.** On a chat: rename, pin, mark unread, move to a project, fork, copy (Markdown / path / id), open its folder, archive, delete. On a character: new chat, edit persona, move group, change avatar, hide.
+- **Parallel jobs, compare and merge (Orca-style).** In 工作台 → 并行任务, give up to 3 agents the same task (任务 1 复制给全部), each in its own git worktree. Compare their changes, draft a commit message and PR text, and merge the winner into your checkout. A dirty checkout or a conflict stops the merge without changing anything. 并排查看 opens up to four job chats side by side.
+- **GitHub.** 工作台 → GitHub lists issues and PRs with your `gh` login. An issue, or a PR with failing checks or requested changes, becomes a background job in its own worktree. Nothing is pushed or posted.
+- **Usage meters.** Claude 5-hour and weekly limits, and the Codex weekly limit, with reset times, at the bottom of the sidebar.
+- **Dictation.** Press 🎙 or ⌘⇧M to dictate. Audio is transcribed locally with whisper.cpp and ffmpeg.
+- **Design Mode.** In the built-in browser, 🎯 lets you click an element, and its selector, styles and HTML go into the message box.
+- **Continue in Terminal.** Right-click a chat → 在终端里继续 to resume the same agent session (Claude, Codex, opencode) in Terminal.
+- **SSH hosts.** Right-click a character → 在 SSH 主机上新对话 runs that agent's CLI on a host from `~/.ssh/config`, in a remote folder (without Power's local tools).
+- **Your own CSS.** `~/.power/theme.css` loads on top of every theme.
+- **CLI.** `power jobs | fanout | job | diff | draft | merge | github | schedules | usage | chars`.
 - **Keeps running.** The server is a launchd agent (`power service ensure`), so closing the window never cuts off a chat; it notifies you when long replies finish. Interface in 中文 or English.
 
 | | |
