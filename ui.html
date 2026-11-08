@@ -267,6 +267,7 @@
   #splitview header { display:flex; justify-content:space-between; align-items:center; padding:6px 12px; color:#eee; font:13px system-ui; }
   #splitview .cols { flex:1; display:grid; gap:2px; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); }
   #splitview iframe { width:100%; height:100%; border:0; background:#fff; }
+  #mic.rec { color:#d6402b; animation:micpulse 1s infinite alternate; } @keyframes micpulse { to { opacity:.4; } }
 </style>
 <style id="chainsaw-skin" media="not all">
   /* ── Chainsaw Man skin: charcoal + blood red + Pochita orange, rough print grain, no glossy gradients. ── */
@@ -645,6 +646,7 @@ try { document.documentElement.classList.toggle('ws', localStorage.getItem('powe
     <div id="box">
       <button id="attach" title="添加图片或文件（也可以直接粘贴、拖进来）">📎</button>
       <input id="filepick" type="file" multiple hidden>
+      <button id="mic" title="听写（⌘⇧M）：在本机转成文字">🎙</button>
       <textarea id="input" rows="1" placeholder="说吧…"></textarea>
       <button id="send">BOOM</button>
     </div>
@@ -1583,6 +1585,15 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
   const meter=(l,w)=>w?`<div class="meter" title="${resetIn(w.resetsAt)}"><span>${l}</span><i><b style="width:${Math.min(100,w.usedPercent)}%" class="${w.usedPercent>=80?'hot':''}"></b></i><em>${Math.round(w.usedPercent)}%</em></div>`:'';
   const loadUsage=()=>fetch('/api/usage').then(r=>r.json()).then(u=>{const c=u.claude,x=u.codex;document.querySelector('#usage').innerHTML=(c.error?'':meter('Claude 5h',c.fiveHour)+meter('Claude 周',c.week))+(x.error?'':meter('Codex 周',x.primary));}).catch(()=>{});
   loadUsage();setInterval(loadUsage,60000);
+  // Dictation: record, transcribe locally (whisper.cpp), insert at the cursor.
+  let rec=null;const micSay=t=>{$('#hint').textContent=t;};
+  const toggleMic=async()=>{const btn=$('#mic');if(rec){rec.stop();return;}let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}catch(e){return micSay('无法使用麦克风：'+e.message);}
+    const chunks=[];rec=new MediaRecorder(stream);btn.classList.add('rec');micSay('正在听…再按一次结束');rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());btn.classList.remove('rec');rec=null;micSay('正在本机转写…');btn.disabled=true;
+      try{const r=await fetch('/api/dictate',{method:'POST',body:new Blob(chunks)}).then(x=>x.json());if(r.error)throw Error(r.error);const i=$('#input'),at=i.selectionStart??i.value.length;i.value=i.value.slice(0,at)+r.text+i.value.slice(at);grow();i.focus();micSay('');}catch(e){micSay(e.message);}finally{btn.disabled=false;}};
+    rec.start();};
+  $('#mic').onclick=toggleMic;
+  document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.shiftKey&&e.key.toLowerCase()==='m'){e.preventDefault();toggleMic();}});
   { const pane=new URLSearchParams(location.search).get('pane'); if(pane){document.body.classList.add('pane');open(pane);} }
   // Open up to four conversations side by side.
   window.powerSplit=(ids)=>{document.querySelector('#splitview')?.remove();const v=document.createElement('div');v.id='splitview';v.innerHTML=`<header><b>并排查看 · ${ids.length} 个对话</b><button id="splitclose">关闭 ✕</button></header><div class="cols">${ids.slice(0,4).map(id=>`<iframe src="/?pane=${encodeURIComponent(id)}" title="对话"></iframe>`).join('')}</div>`;document.body.append(v);v.querySelector('#splitclose').onclick=()=>v.remove();};

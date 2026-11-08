@@ -20,6 +20,7 @@ import { createReview } from './review.mjs';
 import { createJobs } from './jobs.mjs';
 import { usage } from './usage.mjs';
 import * as GH from './github.mjs';
+import { transcribe } from './dictate.mjs';
 import { jobDiff, mergeJob, commitJob, draftCommit } from './worktree-merge.mjs';
 import { processIdentity, runnerAlive } from './process-identity.mjs';
 import { createDeployments } from './deployments.mjs';
@@ -1076,6 +1077,10 @@ createServer(async (req, res) => {
       return json(res, 200, {});
     }
     if (p === '/api/usage') return json(res, 200, usage());
+    if (p === '/api/dictate' && req.method === 'POST') { // local whisper.cpp transcription; audio never leaves the Mac
+      const chunks=[];let n=0;for await(const c of req){n+=c.length;if(n>25<<20)return json(res,413,{error:'录音太长'});chunks.push(c);}
+      return json(res,200,await transcribe(Buffer.concat(chunks),url.searchParams.get('lang')||'auto').then(text=>({text}),e=>({error:e.message})));
+    }
     if (p === '/api/threads') return json(res, 200, listThreads());
     if (p.startsWith('/api/thread/')) {
       const id = p.slice(12);
