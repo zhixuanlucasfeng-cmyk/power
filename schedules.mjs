@@ -1,12 +1,13 @@
 // Scheduled tasks: "every day at 08:00 ask Nayuta to summarize WeChat", "every 60 minutes check X".
 // Stored in ~/.power/schedules.json; each task keeps one thread so its history reads like a normal chat.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, isAbsolute } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 
 // Is task s due at time `now`? daily: at/after HH:MM on chosen weekdays, once per day. monthly: same, on day 1–28. every: N minutes apart.
 export function isDue(s, now = new Date()) {
   if (!s.enabled) return false;
+  if (s.notBefore && now < new Date(s.notBefore)) return false;
   const last = s.lastRun ? new Date(s.lastRun) : null;
   if (s.when?.type === 'every') return !last || now - last >= Math.max(5, Number(s.when.minutes) || 60) * 60000;
   const [h, m] = String(s.when?.time ?? '08:00').split(':').map(Number);
@@ -21,6 +22,13 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
   const load = () => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return []; } };
   const save = (list) => writeFileSync(file, JSON.stringify(list, null, 1));
   const busy = new Set();
+  const previous = load(); let recovered = false;
+  for (const s of previous) for (const run of s.runs || []) if (run.status === 'running') {
+    run.status = 'interrupted'; run.result = 'Power Grok Bot 服务中断；请检查聊天后再运行。'; run.finished = new Date().toISOString();
+    if (s.runs[0] === run) { s.lastStatus = run.status; s.lastResult = run.result; }
+    recovered = true;
+  }
+  if (recovered) save(previous);
 
   const due = isDue;
 
@@ -33,29 +41,33 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
     if (blocked(s)) return;
     busy.add(s.id);
     const list = load(), cur = list.find((x) => x.id === s.id);
-    if (cur) { cur.lastRun = new Date().toISOString(); save(list); }
+    const runId = randomUUID();
+    if (cur) { cur.lastRun = new Date().toISOString(); cur.runs = [{ id: runId, started: cur.lastRun, status: 'running' }, ...(cur.runs || [])].slice(0, 20); save(list); }
     try {
       const thread = s.thread && existsSync(join(home, 'threads', `${s.thread}.json`)) && !running.has(s.thread) ? s.thread : undefined;
-      // A failed run is retried up to 3 times before the error is reported.
+      // Employee work can have side effects; a failed turn stays visible for review instead of repeating it blindly.
+      const maxAttempts = s.id.startsWith('employee-') ? 1 : 3;
       let t, reply;
       for (let attempt = 1; ; attempt++) {
         try {
-          const prep = prepareChat({ thread: thread ?? t?.id, text: s.text, char: s.char, members: s.members, mode: 'auto', source: 'schedule' });
+          const prep = prepareChat({ thread: thread ?? t?.id, text: s.text, char: s.char, members: s.members, dir: s.dir, mode: 'auto', source: 'schedule' });
           prep.scheduleId = s.id;
           const started=load(), current=started.find(x=>x.id===s.id);
           if(current){current.thread=prep.t.id;save(started);}
           if (!thread && !t) prep.t.title = `⏰ ${s.name}`;
           ({ t, reply } = await runChat(prep));
-          if (s.sendPolicy || t.task?.status === 'waiting_user' || !t.events.findLast?.((e) => e.t === 'done')?.error || attempt >= 3) break;
-        } catch (e) { if (s.sendPolicy || attempt >= 3) throw e; }
+          if (s.sendPolicy || t.task?.status === 'waiting_user' || !t.events.findLast?.((e) => e.t === 'done')?.error || attempt >= maxAttempts) break;
+        } catch (e) { if (s.sendPolicy || attempt >= maxAttempts) throw e; }
         await new Promise((r) => setTimeout(r, 30000 * attempt));
       }
       const after = load(), x = after.find((y) => y.id === s.id);
-      if (x) { x.thread = t.id; x.lastResult = (t.task?.summary || t.task?.error || reply).slice(0, 2000); x.lastStatus=t.task?.status || 'completed'; save(after); }
-      if(t.task?.status !== 'waiting_user') notify(`⏰ ${s.name}`, t.task?.summary || t.task?.error || reply || '完成了', t.id);
+      if (x) { const error = t.events.findLast?.(e => e.t === 'done')?.error; x.thread = t.id; x.lastResult = String(t.task?.error || error || t.task?.summary || reply || '').slice(0, 2000); x.lastStatus = error || t.task?.error ? 'failed' : t.task?.status || 'completed'; Object.assign(x.runs?.find(r => r.id === runId) || {}, { status:x.lastStatus, result:x.lastResult, thread:t.id, finished:new Date().toISOString() }); save(after); }
+      if(t.task?.status !== 'waiting_user') notify(`⏰ ${s.name}${x?.lastStatus === 'failed' ? ' 失败了' : ''}`, x?.lastResult || '完成了', t.id);
     } catch (e) {
+      const after = load(), x = after.find((y) => y.id === s.id);
+      if (x) { x.lastStatus = 'failed'; x.lastResult = String(e.message || e).slice(0, 2000); Object.assign(x.runs?.find(r => r.id === runId) || {}, { status:'failed', result:x.lastResult, finished:new Date().toISOString() }); save(after); }
       log(`schedule ${s.name}: ${e.message}`);
-      notify(`⏰ ${s.name} 失败了`, s.sendPolicy ? `任务已停止以避免重复发布：${e.message}` : `重试 3 次仍失败：${e.message}`);
+      notify(`⏰ ${s.name} 失败了`, s.sendPolicy ? `任务已停止以避免重复发布：${e.message}` : `${s.id.startsWith('employee-') ? '已停止以避免重复执行' : '重试 3 次仍失败'}：${e.message}`);
     } finally { busy.delete(s.id); }
   }
 
@@ -67,10 +79,11 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
     close: () => clearInterval(timer),
     upsert(b, {allowSendPolicy=false}={}) {
       const list = load(), s = list.find((x) => x.id === b.id) ?? { id: randomUUID().slice(0, 8), enabled: true };
+      if (b.dir && (!isAbsolute(b.dir) || !existsSync(b.dir))) throw Error('工作文件夹必须是存在的绝对路径');
       Object.assign(s, {
         name: String(b.name ?? s.name ?? '定时任务').slice(0, 40), text: String(b.text ?? s.text ?? '').slice(0, 4000),
         char: b.members?.length > 1 ? undefined : b.char ?? s.char, members: b.members?.length > 1 ? b.members.slice(0, 8) : undefined,
-        when: b.when ?? s.when ?? { type: 'daily', time: '08:00' }, enabled: b.enabled ?? s.enabled,
+        when: b.when ?? s.when ?? { type: 'daily', time: '08:00' }, enabled: b.enabled ?? s.enabled, dir: b.dir ?? s.dir,
       });
       if(allowSendPolicy && Object.hasOwn(b,'sendPolicy')) {
         const p=b.sendPolicy;
@@ -83,7 +96,7 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
       return s;
     },
     remove(id) { save(load().filter((x) => x.id !== id)); },
-    runNow(id) { const s = load().find((x) => x.id === id); if (!s || blocked(s)) return false; void run(s); return true; },
+    runNow(id) { const s = load().find((x) => x.id === id); if (!s?.enabled || blocked(s)) return false; void run(s); return true; },
     // The host grants this scope, never an agent tool argument. Reserve before any external write.
     authorizeSend(id, request, taskId, now=new Date()) {
       const list=load(),s=list.find(x=>x.id===id);

@@ -74,7 +74,7 @@ app.whenReady().then(async()=>{
    const r=await dialog.showMessageBox(win,{type:'question',message:`Allow ${permission}?`,detail:details.requestingUrl||wc.getURL(),buttons:['Deny','Allow'],defaultId:0,cancelId:0});callback(r.response===1);
  });
  session.fromPartition('persist:power-web').setPermissionCheckHandler(()=>false);
- win=new BrowserWindow({title:'Power',width:1440,height:900,minWidth:900,minHeight:600,backgroundColor:'#0a0c18',webPreferences:{preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
+ win=new BrowserWindow({title:process.env.POWER_EDITION_NAME||'Power',width:1440,height:900,minWidth:900,minHeight:600,backgroundColor:'#0a0c18',webPreferences:{preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
  win.on('resize',layout);
  win.webContents.on('will-navigate',(e,url)=>{if(new URL(url).origin!==base)e.preventDefault();});
  win.webContents.setWindowOpenHandler(({url})=>{try{shown=true;addTab(webURL(url));emit();}catch{}return {action:'deny'};});

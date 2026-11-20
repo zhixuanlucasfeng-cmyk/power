@@ -138,7 +138,7 @@ let AGENTS = detect();
 
 // Settings (⚙️ in the app): which agents to show, custom agents, defaults.
 const SETTINGS = join(HOME, 'settings.json');
-const DEFAULTS = { agnoCharacters: {}, modelAuth: {}, hidden: [], custom: {}, defaultDir: null, contentDir: null, contentSyncCommand: '', slogan: '', vault: null, personaPack: 'default', userName: '', turnTimeoutMin: 10, charGroups: {}, charPrompts: {}, teamPrompt: '', notify: true, sendConfirm: true, language: 'zh', rain: true, enterToSend: true, memOpen: false };
+const DEFAULTS = { agnoCharacters: {}, modelAuth: {}, hidden: [], custom: {}, defaultDir: null, contentDir: null, contentSyncCommand: '', slogan: '', vault: null, personaPack: 'default', userName: '', schoolEmail: '', wechatChats: [], turnTimeoutMin: 10, charGroups: {}, charPrompts: {}, teamPrompt: '', notify: true, sendConfirm: true, language: 'zh', rain: true, enterToSend: true, memOpen: false };
 const publicSettings = (s) => ({ ...s, contract: s.contract ? { url: s.contract.url, connected: !!s.contract.key } : null, telegram: undefined });
 const loadSettings = () => {
   try {
@@ -931,6 +931,12 @@ createServer(async (req, res) => {
       if (['zh', 'en'].includes(b.language)) st.language = b.language;
       if (Number(b.turnTimeoutMin) > 0) st.turnTimeoutMin = Math.min(Number(b.turnTimeoutMin), 120);
       if (typeof b.userName === 'string') st.userName = b.userName.trim().slice(0, 40);
+      if (typeof b.schoolEmail === 'string') {
+        const email = b.schoolEmail.trim().slice(0, 254);
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(res, 400, { error: '学校邮箱地址格式不正确' });
+        st.schoolEmail = email;
+      }
+      if (Array.isArray(b.wechatChats)) st.wechatChats = [...new Set(b.wechatChats.filter(x => typeof x === 'string').map(x => x.trim().slice(0, 80)).filter(Boolean))].slice(0, 20);
       if (b.charPrompts && typeof b.charPrompts === 'object')
         st.charPrompts = Object.fromEntries(Object.entries(b.charPrompts).map(([k, v]) => [k, String(v ?? '').trim().slice(0, 8000)]).filter(([, v]) => v));
       if (typeof b.teamPrompt === 'string') st.teamPrompt = b.teamPrompt.trim().slice(0, 8000);
@@ -1002,7 +1008,12 @@ createServer(async (req, res) => {
       const wait = setInterval(() => { if (!running.size) { clearInterval(wait); shutdown(); } }, 1000);
       return;
     }
-    if (p === '/api/schedules' && req.method === 'POST') return json(res, 200, scheduler.upsert(await readBody(req),{allowSendPolicy:true}));
+    if (p === '/api/schedules' && req.method === 'POST') {
+      const body = await readBody(req), settings = loadSettings();
+      if (body.enabled && body.id === 'employee-wechat' && !settings.wechatChats?.length) return json(res, 400, { error:'请先保存允许查看的微信聊天名称' });
+      if (body.enabled && body.id === 'employee-gmail' && !settings.schoolEmail) return json(res, 400, { error:'请先填写学校 Gmail 地址并登录该账号' });
+      return json(res, 200, scheduler.upsert(body,{allowSendPolicy:true}));
+    }
     if (p === '/api/schedules') return json(res, 200, scheduler.list());
     if (p === '/api/schedules/delete' && req.method === 'POST') { scheduler.remove((await readBody(req)).id); return json(res, 200, {}); }
     if (p === '/api/schedules/run' && req.method === 'POST') return json(res, 200, { started: scheduler.runNow((await readBody(req)).id) });

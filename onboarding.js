@@ -36,6 +36,7 @@
  }catch(e){el('setup-error').textContent=e.message;}};
  window.openPowerSetup=async()=>{document.body.classList.remove('browseropen');dialog.showModal();await refresh().catch(e=>{el('setup-error').textContent=e.message;});};
  const button=document.createElement('button');button.textContent='配置 Agent / Setup';button.onclick=window.openPowerSetup;document.querySelector('.ctl').append(button);
- api().then(s=>{if(s.needed)window.openPowerSetup();}).catch(()=>{});
+ // This edition reuses an already signed-in CLI; the optional setup remains in the toolbar.
+ api().then(s=>{if(s.needed&&!s.authenticated)window.openPowerSetup();}).catch(()=>{});
  setInterval(()=>{if(dialog.open)refresh().catch(e=>{el('setup-error').textContent=e.message;});},2000);
 })();

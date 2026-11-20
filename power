@@ -10,7 +10,7 @@ set -e
 DIR=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 export POWER_HOME="${POWER_HOME:-$HOME/.power}"
 PORT="${POWER_PORT:-4545}"
-LABEL=local.power.server
+LABEL="${POWER_SERVICE_LABEL:-local.power.server}"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
 mkdir -p "$POWER_HOME/.claude/skills"

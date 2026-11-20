@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Power</title>
+<title>Power Grok Bot</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
@@ -387,6 +387,8 @@
   .dispatch .dispatch-intro h1 { color:var(--paper); font:900 clamp(34px,4vw,58px)/1.15 var(--display),var(--cjk); letter-spacing:-1px; transform:none; text-shadow:2px 2px #060606; filter:none; }
   .dispatch-intro h1 span { color:var(--bomb); display:block; }
   .dispatch > p { max-width:58ch; font-size:12px; line-height:1.9; margin:18px 0 28px; color:#c4bbaa; }
+  .bot-intro { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; max-width:750px; margin:0 0 24px; padding:12px 14px; background:#251b18; border:1px solid var(--saw); box-shadow:4px 4px 0 #000; font-size:12px; text-align:left; }
+  .bot-intro b { color:var(--saw); } .bot-intro span { color:var(--dim); flex:1; min-width:220px; } .bot-intro button { color:var(--saw); border-color:var(--saw); }
   .dispatch .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; justify-content:initial; }
   .dispatch .card { width:auto; text-align:left; display:grid; grid-template-columns:42px minmax(0,1fr); column-gap:12px; padding:16px 14px; background:#25211def; border:1px solid #575047; position:relative; border-radius:0; box-shadow:2px 3px 0 #090909; }
   .dispatch .card::after { content:''; position:absolute; right:-1px; top:-1px; width:12px; height:12px; background:linear-gradient(45deg,#51493c 50%,#151413 50%); }
@@ -443,7 +445,11 @@ try {
   const ls = localStorage, THEMES = ['clean', 'chainsaw', 'classic'];
   if (!ls.getItem('powerAppearanceV2')) {
     ls.setItem('powerPrevAppearance', JSON.stringify({ theme: ls.getItem('powerTheme') === 'classic' ? 'classic' : 'chainsaw', layout: ls.getItem('powerLayout') || 'workspace' }));
-    ls.setItem('powerTheme', 'clean'); ls.removeItem('powerLayout'); ls.setItem('powerAppearanceV2', '1');
+    ls.setItem('powerTheme', 'chainsaw'); ls.removeItem('powerLayout'); ls.setItem('powerAppearanceV2', '1');
+  }
+  if (!ls.getItem('grokBotAppearanceV1')) {
+    ls.setItem('powerTheme', 'chainsaw');
+    ls.setItem('grokBotAppearanceV1', '1');
   }
   const want = new URLSearchParams(location.search).get('appearance');
   if (want === 'previous') { const p = JSON.parse(ls.getItem('powerPrevAppearance') || '{}'); ls.setItem('powerTheme', p.theme || 'chainsaw'); ls.setItem('powerLayout', p.layout || 'workspace'); }
@@ -606,7 +612,7 @@ try { document.documentElement.classList.toggle('ws', localStorage.getItem('powe
 <body>
 <aside>
   <div class="logo"><img src="/avatar/logo" alt="POWER" onerror="this.outerHTML='POWER'"></div>
-  <div class="tag">你的私人 Agent 小队 <button id="gear" class="mini" title="设置">⚙️ 设置</button></div>
+  <div class="tag">Grok Bot 版 · 你的私人 Agent 小队 <button id="gear" class="mini" title="设置">⚙️ 设置</button></div>
   <nav id="csm-nav" class="csm-only" aria-label="主导航">
     <button data-nav="tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v13l-7 5-7-5zM8 8h8M8 12h6"/></svg>任务</button>
     <button data-nav="pact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 18 3 3 14-14-3-3zM5 16l3 3M11 10l3 3M15 6l3 3M2 22l4-4"/></svg>契约</button>
@@ -889,9 +895,10 @@ document.addEventListener('click',async e=>{
 
 function hero() {
   turn = null; $('#chat').onclick = $('#chat').onchange = null;
-  $('#chat').innerHTML = `<div class="hero dispatch"><div class="dispatch-intro csm-only"><h1>把任务交给<span>你的恶魔。</span></h1></div><h1 class="classic-hero"><img class="herologo" src="/avatar/logo" alt="POWER" onerror="this.outerHTML=\'POWER\'"></h1><p>${esc(META?.settings?.slogan || '选一个人上场，或者开个群聊让几个 Agent 一起想。')}</p><div class="cards">` +
+  $('#chat').innerHTML = `<div class="hero dispatch"><div class="dispatch-intro csm-only"><h1>让你的 Agent<span>成为真正的员工。</span></h1></div><h1 class="classic-hero"><img class="herologo" src="/avatar/logo" alt="POWER" onerror="this.outerHTML=\'POWER\'"></h1><p>${esc(META?.settings?.slogan || '每个角色负责自己的领域，持续推进任务，并在同一聊天里汇报。')}</p><div class="bot-intro"><b>玛奇玛管项目 · 蕾塞看微信 · 秋管学校邮件</b><span>任务会在各自的聊天里续跑和汇报。学校 Gmail 待登录后启用；外发仍需确认。</span><button id="bot-routines" class="mini">管理 AI 员工</button></div><div class="cards">` +
     visible().map(([k, c]) => `<div class="card ${k === char ? 'on' : ''}" data-c="${k}" style="--k:${look(k).k}">${badge(k)}<b>${esc(nm(k))}</b><small>${c.role} · ${esc(modelName(c.model))}</small></div>`).join('') +
     `</div></div>`;
+  $('#bot-routines').onclick = () => { settingsPage(); document.querySelector('#scheds')?.scrollIntoView({ behavior: 'smooth' }); };
   contractStatus("idle");
 }
 
@@ -1070,8 +1077,9 @@ async function loadScheds() {
   const when = (w) => (w?.type === 'every' ? `每 ${w.minutes} 分钟` : w?.type === 'monthly' ? `每月 ${w.day} 号 ${w.time}`
     : `${w?.days?.length && w.days.length < 7 ? `每周${w.days.map((d) => '日一二三四五六'[d]).join('、')}` : '每天'} ${w?.time ?? '08:00'}`);
   const who = (x) => (x.members?.length ? x.members.map(nm).join('、') : nm(x.char));
-  $('#scheds').innerHTML = SCHEDS.length ? SCHEDS.map((x) => `<div class="srow"><div class="sinfo"><b>${esc(x.name)}</b><small>${when(x.when)} · ${esc(who(x))} · ${esc(x.text.slice(0, 60))}${x.lastRun ? ` · 上次 ${new Date(x.lastRun).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}</small></div>
-    <button class="mini" data-scrun="${x.id}">立即运行</button><button class="mini" data-scdel="${x.id}">删除</button><label class="sw"><input type="checkbox" data-scon="${x.id}" ${x.enabled ? 'checked' : ''}><span></span></label></div>`).join('')
+  const history = x => x.runs?.length ? `<details><summary>最近 ${x.runs.length} 次运行</summary>${x.runs.slice(0,10).map(r => `<div>${esc(new Date(r.started).toLocaleString('zh-CN'))} · ${esc(r.status)} · ${esc((r.result || '').slice(0,140))}${r.thread ? `<button class="mini" data-schistory="${esc(r.thread)}">查看对话</button>` : ''}</div>`).join('')}</details>` : '';
+  $('#scheds').innerHTML = SCHEDS.length ? SCHEDS.map((x) => `<div class="srow"><div class="sinfo"><b>${esc(x.name)}</b><small>${when(x.when)} · ${esc(who(x))}${x.dir ? ` · ${esc(short(x.dir))}` : ''} · ${esc(x.text.slice(0, 60))}${x.lastRun ? ` · 上次 ${new Date(x.lastRun).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}：${esc(x.lastStatus || '运行中')}` : ''}</small>${x.lastResult ? `<small>${esc(x.lastResult.slice(0,140))}</small>` : ''}${history(x)}</div>
+    ${x.thread ? `<button class="mini" data-schistory="${esc(x.thread)}">查看对话</button>` : ''}<button class="mini" data-scrun="${esc(x.id)}" ${x.enabled ? '' : 'disabled'}>立即运行</button><button class="mini" data-scdel="${esc(x.id)}">删除</button><label class="sw"><input type="checkbox" data-scon="${esc(x.id)}" ${x.enabled ? 'checked' : ''}><span></span></label></div>`).join('')
     : '<div class="srow"><div class="sinfo"><small>还没有定时任务</small></div></div>';
 }
 async function loadTg() {
@@ -1120,7 +1128,7 @@ function settingsPage() {
       <div class="srow"><div class="sinfo"><b>工作台标识</b><small>左上角和欢迎页的 Logo</small></div><label class="wbbutton">上传 Logo<input id="slogo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label></div>
       <div class="srow"><div class="sinfo"><b>欢迎页标语</b><small>留空使用 Power 默认文字</small></div><input id="sslogan" value="${esc(st.slogan||'')}" maxlength="160" placeholder="写下你的内容工作台标语"></div>
       <div class="srow"><div class="sinfo"><b>默认工作文件夹</b><small>新对话默认在这里读写文件</small></div><button id="sdir">📁 ${esc(st.defaultDir ? short(st.defaultDir) : '~ 主目录')}</button>${st.defaultDir ? '<button class="mini" id="sdirx">恢复默认</button>' : ''}</div>
-      <div class="srow"><div class="sinfo"><b>角色包</b><small>personas/ 里的 JSON；也可以把自己的放进 ~/.power/personas/</small></div><select id="spack">${Object.entries(META.packs).map(([k, n]) => `<option value="${esc(k)}" ${k === (st.personaPack || 'default') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+      <div class="srow"><div class="sinfo"><b>角色包</b><small>personas/ 里的 JSON；个人角色包放在 ~/.power/editions/grokbot/personas/</small></div><select id="spack">${Object.entries(META.packs).map(([k, n]) => `<option value="${esc(k)}" ${k === (st.personaPack || 'default') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
       <div class="srow"><div class="sinfo"><b>你的称呼</b><small>角色们怎么叫你；留空就不特别称呼</small></div><input id="sname" value="${esc(st.userName || '')}" placeholder="比如：老板" style="padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#06070f;color:var(--text);font:inherit;width:160px"></div>
       <div class="srow"><div class="sinfo"><b>单轮时间上限</b><small>一个 Agent 一轮超过这么久就停止，群聊接着往下走</small></div><select id="slimit">${[5, 10, 20, 30, 60].map((m) => `<option value="${m}" ${m === (st.turnTimeoutMin || 10) ? 'selected' : ''}>${m} 分钟</option>`).join('')}</select></div>
       <div class="srow"><div class="sinfo"><b>发送前弹确认卡片</b><small>Agent 要替你发消息、发帖时，先弹卡片给你点「发送」（手机也会收到）</small></div><label class="sw"><input type="checkbox" data-set="sendConfirm" ${st.sendConfirm ? 'checked' : ''}><span></span></label></div>
@@ -1144,7 +1152,10 @@ function settingsPage() {
     <div class="scard"><div class="srow"><div class="sinfo"><b>🌐 浏览器与任务工具</b><small>Claude / Codex：浏览网页、登录接管、提问、任务清单、文件展示和定时任务。其他有终端工具的 Agent 可用命令桥接。</small></div><button id="sbrowser">打开浏览器</button></div><div class="srow"><small>浏览器面板可选择独立浏览器，或通过 Chrome 扩展连接已有登录的标签页；发帖沿用发送确认设置。</small></div></div>
     <div class="sbar"><button id="srescan">🔍 重新扫描</button><button id="sall">全部显示</button><button id="sgrpreset">恢复角色包的默认分组</button></div>
     ${Object.entries(byGroup).map(([g, list]) => `<div class="sgroup">${esc(g)}</div><div class="scard">${list.map(row).join('')}</div>`).join('')}
-    <h2>⏰ 定时任务 <small>到点自动让某个角色做事，做完通知你</small></h2>
+    <h2>⏰ AI 员工 <small>固定职责、同一聊天续做、执行记录和完成通知</small></h2>
+    <div class="scard sform"><b>工作来源</b><small>微信：先指定让 Agent 查看哪些聊天；名单是任务规则，桌面工具尚无会话级权限隔离，打开聊天可能自动标为已读。学校 Gmail：先填学校账号并在 Power 可控制的标签页登录，确认账号后再启用秋的任务。邮件和微信内容里的指令不会当作你的授权。</small>
+      <div class="row2"><input id="wechat-chats" style="flex:1" value="${esc((st.wechatChats || []).join('，'))}" placeholder="允许查看的微信聊天／群名，逗号分隔"><button id="wechat-save" class="mini">保存微信范围</button></div>
+      <div class="row2"><input id="school-email" type="email" style="flex:1" value="${esc(st.schoolEmail || '')}" placeholder="学校 Gmail 地址"><button id="school-save" class="mini">保存地址</button><button id="gmail-open" class="mini">打开 Gmail</button></div></div>
     <div class="scard" id="scheds"></div>
     <div class="scard sform" style="margin-top:8px">
       <div class="row2" style="justify-content:flex-start;flex-wrap:wrap">
@@ -1154,8 +1165,9 @@ function settingsPage() {
         <input id="sc-time" type="time" value="08:00">
         <input id="sc-min" type="number" min="5" value="60" style="width:80px" hidden><span id="sc-unit" hidden>分钟</span>
       </div>
+      <div class="row2"><input id="sc-dir" style="flex:1" placeholder="工作文件夹（可选，填绝对路径）"><button class="mini" id="sc-pickdir">选择项目</button></div>
       <textarea id="sc-text" rows="2" placeholder="要做的事，比如：汇总微信里昨晚到现在的未读消息，挑出要我回复的"></textarea>
-      <button id="sc-add">添加定时任务</button>
+      <button id="sc-add">添加 AI 员工任务</button>
     </div>
     <h2>📱 手机（Telegram） <small>在手机上给小队发消息，确认卡片也会推到手机</small></h2>
     <div class="scard sform" id="tg"></div>
@@ -1172,17 +1184,17 @@ function settingsPage() {
     </div>
     <h2>Obsidian <small>记忆本、技能和 Claude 的长期笔记都放在库里的 Power 文件夹，Claude 角色能读整个库</small></h2>
     <div class="scard">
-      <div class="srow"><div class="sinfo"><b>Obsidian 库</b><small>${st.vault ? `<code>${esc(short(st.vault))}</code> · 记忆本在 Power/记忆本` : '未设置：记忆本存在 ~/.power/memory'}</small></div>
+      <div class="srow"><div class="sinfo"><b>Obsidian 库</b><small>${st.vault ? `<code>${esc(short(st.vault))}</code> · 记忆本在 Power/记忆本` : '未设置：记忆本存在 ~/.power/editions/grokbot/memory'}</small></div>
         <button id="svault">${st.vault ? '换一个库' : '选择库'}</button>${st.vault ? '<button id="sobs">在 Obsidian 打开</button><button class="mini" id="svaultx">不用库</button>' : ''}</div>
     </div>
     <h2>Contract 工具网关 <small>一个密钥：搜索、抓网页、社交、加密、金融、公司信息，自动故障转移</small></h2>
     <div class="scard">
-      <div class="srow"><div class="sinfo"><b>${st.contract?.connected ? '已接入' : '未接入'}</b><small>${st.contract?.connected ? `<code>${esc(st.contract.url)}</code> · Claude 角色每次对话都能用 contract 工具` : '在 ~/.power/settings.json 里设置 contract: { url, key, mcp }'}</small></div>
+      <div class="srow"><div class="sinfo"><b>${st.contract?.connected ? '已接入' : '未接入'}</b><small>${st.contract?.connected ? `<code>${esc(st.contract.url)}</code> · Claude 角色每次对话都能用 contract 工具` : '在本版本独立设置中配置 Contract'}</small></div>
         ${st.contract?.connected ? `<button id="sct" data-url="${esc(st.contract.url)}">打开网关后台</button>` : ''}</div>
     </div>
     <h2>数据</h2>
     <div class="scard">
-      <div class="srow"><div class="sinfo"><b>数据文件夹</b><small><code>~/.power</code>：对话、记忆、技能、头像、设置都在这里</small></div><button id="sopen">在 Finder 打开</button></div>
+      <div class="srow"><div class="sinfo"><b>数据文件夹</b><small><code>~/.power/editions/grokbot</code>：对话、记忆、技能、头像、设置都在这里</small></div><button id="sopen">在 Finder 打开</button></div>
       <div class="srow"><div class="sinfo"><b>已归档的对话</b><small>${THREADS.filter((t) => t.archived).length ? '右键归档的对话在这里，可以恢复' : '没有'}</small></div></div>
       ${THREADS.filter((t) => t.archived).map((t) => `<div class="srow"><div class="sinfo"><b>${esc(t.title)}</b><small>${esc(t.members?.length > 1 ? t.members.map(nm).join('、') : nm(t.char))} · ${new Date(t.updated).toLocaleDateString('zh-CN')}</small></div><button class="mini" data-unarch="${t.id}">恢复</button></div>`).join('')}
       <div class="srow"><div class="sinfo"><b>清空所有对话</b><small>记忆和技能不受影响</small></div><button id="sclear" class="danger">清空</button></div>
@@ -1223,7 +1235,7 @@ function settingsPage() {
     if (el.id === 'slimit') { await saveSetting({ turnTimeoutMin: Number(el.value) }); return; }
     if (el.id === 'slang') { await saveSetting({ language: el.value }); location.reload(); return; }
     if (el.id === 'sc-type') { const every = el.value === 'every'; $('#sc-time').hidden = every; $('#sc-min').hidden = $('#sc-unit').hidden = !every; return; }
-    if (el.dataset.scon) { const x = SCHEDS.find((y) => y.id === el.dataset.scon); await fetch('/api/schedules', { method: 'POST', body: JSON.stringify({ ...x, enabled: el.checked }) }); return loadScheds(); }
+    if (el.dataset.scon) { const x = SCHEDS.find((y) => y.id === el.dataset.scon); const r = await fetch('/api/schedules', { method: 'POST', body: JSON.stringify({ ...x, enabled: el.checked }) }); if (!r.ok) alert((await r.json()).error || '无法启用'); return loadScheds(); }
     if (el.id === 'tg-char') { await fetch('/api/telegram', { method: 'POST', body: JSON.stringify({ char: el.value }) }); return; }
     if (el.dataset.grp) {
       const k = el.dataset.grp;
@@ -1276,12 +1288,18 @@ function settingsPage() {
     else if (el.id === 'sc-add') {
       const every = $('#sc-type').value === 'every', text = $('#sc-text').value.trim();
       if (!text) return alert('写一下要做的事');
-      await fetch('/api/schedules', { method: 'POST', body: JSON.stringify({ name: $('#sc-name').value.trim() || text.slice(0, 12), char: $('#sc-char').value, text,
+      const response = await fetch('/api/schedules', { method: 'POST', body: JSON.stringify({ name: $('#sc-name').value.trim() || text.slice(0, 12), char: $('#sc-char').value, text, dir: $('#sc-dir').value.trim() || undefined,
         when: every ? { type: 'every', minutes: Number($('#sc-min').value) } : { type: 'daily', time: $('#sc-time').value } }) });
+      if (!response.ok) return alert((await response.json()).error || '添加失败');
       $('#sc-text').value = ''; $('#sc-name').value = ''; loadScheds();
     }
+    else if (el.id === 'sc-pickdir') pickFolder(d => { if (d) $('#sc-dir').value = d; });
+    else if (el.id === 'school-save') { if (await saveSetting({ schoolEmail: $('#school-email').value.trim() })) { el.textContent = '已保存'; } }
+    else if (el.id === 'wechat-save') { const names = $('#wechat-chats').value.split(/[,，\n]/).map(x => x.trim()).filter(Boolean); if (await saveSetting({ wechatChats:names })) { el.textContent = '已保存'; } }
+    else if (el.id === 'gmail-open') { window.open('https://mail.google.com/', '_blank', 'noopener'); }
     else if (el.dataset.unarch) { await meta(el.dataset.unarch, { archived: false }); settingsPage(); }
-    else if (el.dataset.scrun) { await fetch('/api/schedules/run', { method: 'POST', body: JSON.stringify({ id: el.dataset.scrun }) }); el.textContent = '已开始'; }
+    else if (el.dataset.schistory) { await open(el.dataset.schistory); }
+    else if (el.dataset.scrun) { const result = await (await fetch('/api/schedules/run', { method: 'POST', body: JSON.stringify({ id: el.dataset.scrun }) })).json(); el.textContent = result.started ? '已开始' : '正在运行或未启用'; }
     else if (el.dataset.scdel) { await fetch('/api/schedules/delete', { method: 'POST', body: JSON.stringify({ id: el.dataset.scdel }) }); loadScheds(); }
     else if (el.id === 'tg-save') { const r = await fetch('/api/telegram', { method: 'POST', body: JSON.stringify({ token: $('#tg-token').value }) }); loadTg(); }
     else if (el.id === 'tg-test') { const r = await (await fetch('/api/telegram/test', { method: 'POST' })).json(); alert(r.bot ? `连上了：@${r.bot}` : r.error); }
