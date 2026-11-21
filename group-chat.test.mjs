@@ -49,7 +49,7 @@ test('Feishu onboarding is host-only and keeps app secret outside state', async 
 });
 
 test('all mode stops at three, shares preceding replies and preserves role/model; no tool session reuse',async t=>{
- const calls=[];const {group}=setup(t,{harness:fake(['A answer','B answer','C answer'],calls)});const r=await room(group,['a','b','c','d']);await group.action({action:'send',roomId:r.id,text:'讨论',requestId:'1'});const done=await settled(group,r.id);assert.deepEqual(done.job.participants,['a','b','c']);assert.deepEqual(done.messages.filter(m=>m.kind==='assistant').map(m=>m.char),['a','b','c']);assert.match(calls[1].prompt,/A answer/);assert.equal(calls[0].mode,'chat');assert.equal(calls[0].model,'original-model');assert.match(calls[0].system,/Alice personality/);assert.equal(calls[0].session,undefined);assert.equal(calls[0].dir.endsWith('/'+r.id),true);
+ const calls=[];const {group,home}=setup(t,{harness:fake(['A answer','B answer','C answer'],calls)});const r=await room(group,['a','b','c','d']);await group.action({action:'send',roomId:r.id,text:'讨论',requestId:'1'});const done=await settled(group,r.id);assert.deepEqual(done.job.participants,['a','b','c']);assert.deepEqual(done.messages.filter(m=>m.kind==='assistant').map(m=>m.char),['a','b','c']);assert.match(calls[1].prompt,/A answer/);assert.equal(calls[0].mode,'chat');assert.equal(calls[0].model,'original-model');assert.match(calls[0].system,/Alice personality/);assert.equal(calls[0].session,undefined);assert.equal(calls[0].dir,join(home,'employees','a'));assert.equal(calls[1].dir,join(home,'employees','b'));assert.equal(statSync(calls[0].dir).isDirectory(),true);
 });
 
 test('automatic empty routing is quiet, internal JSON never appears in conversation',async t=>{
@@ -58,6 +58,20 @@ test('automatic empty routing is quiet, internal JSON never appears in conversat
 
 test('explicit mentions skip router and invalid routing fails honestly',async t=>{
  const calls=[];const {group}=setup(t,{harness:fake(['Bob reply','{"participants":["outsider"]}'],calls)});const r=await room(group,['a','b'],'auto');await group.action({action:'send',roomId:r.id,text:'@Bob 请回答',requestId:'1'});assert.deepEqual((await settled(group,r.id)).job.participants,['b']);assert.equal(calls.length,1);await group.action({action:'send',roomId:r.id,text:'下一个问题',requestId:'2'});const failed=await settled(group,r.id,'failed');assert.equal(failed.messages.filter(m=>m.kind==='assistant').length,1);assert.match(failed.job.error,/参与者/);
+});
+
+test('Chinese @name and other installed engines use role workspaces without blocking the room',async t=>{
+ const roles=[...chars,{id:'z',name:'Reze (蕾塞)',engine:'hermes',bin:'other'}],calls=[];
+ const {group,home}=setup(t,{characters:()=>roles,resolveCharacter:id=>roles.find(c=>c.id===id),harness:fake(['蕾塞已收到','Alice reply'],calls)});
+ const r=await room(group,['a','z'],'auto');
+ assert.equal(group.state().characters.find(c=>c.id==='z').chatEngine,'claude');
+ assert.equal(group.state().characters.find(c=>c.id==='z').workspace,join(home,'employees','z'));
+ await group.action({action:'send',roomId:r.id,text:'@蕾塞 请回复',requestId:'1'});
+ assert.deepEqual((await settled(group,r.id)).job.participants,['z']);
+ assert.equal(calls[0].dir,join(home,'employees','z'));
+ assert.equal(calls[0].engine,'claude');
+ await group.action({action:'send',roomId:r.id,text:'@a 再回复',requestId:'2'});
+ assert.deepEqual((await settled(group,r.id)).job.participants,['a']);
 });
 
 test('dedupe persists across restart, different text cannot reuse ID, pending send is busy',async t=>{

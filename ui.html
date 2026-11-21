@@ -734,7 +734,7 @@ try { document.documentElement.classList.toggle('ws', localStorage.getItem('powe
         <option value="high">思考 · 高</option><option value="xhigh">思考 · 很高</option><option value="max">思考 · 最大</option>
       </select>
       <button id="browsert" title="打开右侧浏览器">🌐 浏览器</button>
-      <button id="groupst" title="查看我的群聊" onclick="location.href='/group'">💬 群聊</button>
+      <button id="groupst" title="查看我的群聊" onclick="openGroup('/group')">💬 群聊</button>
       <button id="memt" title="打开 / 收起记忆本">🧠 记忆本</button>
       <button id="pactt" title="恶魔契约：Contract 工具网关">📜 契约</button>
     </div>
@@ -784,7 +784,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&':'&amp;', '<'
 const LOOK = { me: { k:'#ffb21e', g:'我' } }; // characters bring their own colors in the persona pack
 let META, cur = null, busy = false, dir = localStorage.getItem('dir') || '';
 let char = localStorage.getItem('char') || '';
-let PROJECTS = {}, THREADS = [], folderCb = null;
+let PROJECTS = {}, THREADS = [], GROUP_ROOMS = [], folderCb = null;
 let group = null; // { members, rounds } while in a group chat
 const open_ = new Set((() => { try { return JSON.parse(localStorage.getItem('open')) || []; } catch { return []; } })());
 const prefs = (() => { try { return JSON.parse(localStorage.getItem('prefs')) || {}; } catch { return {}; } })();
@@ -1145,7 +1145,7 @@ const modelLabel = (k) => { const x = META.chars[k], m = (prefs[k] || {}).model;
 function savePref() { prefs[char] = { model: $('#model').value, effort: $('#effort').value }; localStorage.setItem('prefs', JSON.stringify(prefs)); pick(char); }
 
 async function loadThreads() {
-  [THREADS, PROJECTS] = await Promise.all([fetch('/api/threads').then((r) => r.json()), fetch('/api/projects').then((r) => r.json())]);
+  [THREADS, PROJECTS, GROUP_ROOMS] = await Promise.all([fetch('/api/threads').then((r) => r.json()), fetch('/api/projects').then((r) => r.json()), fetch('/api/group/state').then((r) => r.json()).then((r) => r.rooms || []).catch(() => GROUP_ROOMS)]);
   renderTree();
   void paintDashboard();
 }
@@ -1172,7 +1172,8 @@ function renderTree() {
   const pinRow = (t) => t.members?.length > 1 ? groupRow(t)
     : `<div class="ch ${t.id === cur ? 'on' : ''}" data-act="thread" data-id="${t.id}" style="--k:${look(t.char).k}">${badge(t.char, true)}<div class="who2"><b>${t.running ? '<span class="dot"></span>' : ''}📌 ${esc(t.title)}</b><small><span class="gtag">${esc(nm(t.char))}</span> ${esc(base(t.dir ?? '~'))}</small></div>${dotU(t.unread)}</div>`;
   const head = `<div class="sec">聊天 <span><button class="mini" data-act="newgroup" title="新群聊">＋ 群聊</button> <button class="mini" data-act="rescan" title="重新扫描本机 Agent">↻</button></span></div>`;
-  $('#tree').innerHTML = (pinned.length ? `<div class="sec">置顶</div>` + pinned.map(pinRow).join('') : '') + head + items.map((it) => {
+  const roomRows = GROUP_ROOMS.map((r) => `<div class="ch grp" data-act="powergroup" data-id="${esc(r.id)}"><span class="badge sm" style="--k:var(--pink)">群</span><div class="who2"><b>${r.unread?'● ':''}${esc(r.title)}</b><small><span class="gtag">群聊</span> ${r.members.length} 人 · ${esc(r.members.map(nm).join('、'))}</small></div></div>`).join('');
+  $('#tree').innerHTML = (pinned.length ? `<div class="sec">置顶</div>` + pinned.map(pinRow).join('') : '') + head + roomRows + items.map((it) => {
     if (it.kind === 'group') return groupRow(it.t);
     const { k, x } = it, isOpen = open_.has(k);
     const row = `<div class="ch ${k === char ? 'on' : ''}" data-act="char" data-c="${k}" style="--k:${look(k).k}">${badge(k, true)}<div class="who2"><b>${esc(nm(k))}</b><small><span class="gtag">${esc(x.group)}</span> ${esc(x.role)} · ${esc(modelLabel(k))}</small></div>${dotU(unreadBy[k])}<span class="car">${isOpen ? '▾' : '▸'}</span></div>`;
@@ -1580,7 +1581,7 @@ function groupHeader(members, title) {
 // Like WeChat: picking a person opens your latest chat with them, or a fresh one.
 function switchTo(k) {
   const last = THREADS.find((t) => t.char === k && !(t.members?.length > 1));
-  if (last) open(last.id); else newChat(k, META.settings.defaultDir || META.home);
+  if (last) open(last.id); else newChat(k, PROJECTS[k]?.find(d=>d.endsWith('/employees/'+k)) || META.settings.defaultDir || META.home);
 }
 function newChat(k, d) { chatView++; cur = null; group = null; setBusy(false); pick(k); setDir(d); hero(); renderTree(); $('#input').focus(); }
 
@@ -1607,9 +1608,26 @@ $('#tree').onclick = async (e) => {
     if (e.detail >= 2) renameThread(el.dataset.id);
     else open(el.dataset.id);
   }
-  else if (act === 'newgroup') groupPicker();
+  else if (act === 'powergroup') openGroup('/group?room='+encodeURIComponent(el.dataset.id));
+  else if (act === 'newgroup') openGroup('/group?create=1');
   else if (act === 'rescan') { el.textContent = '扫描中…'; META = await (await fetch('/api/meta?rescan=1')).json(); await loadThreads(); }
 };
+
+function openGroup(path) {
+  const target=new URL(path,location.origin);
+  if(target.origin!==location.origin||target.pathname!=='/group')return;
+  let pane=$('#group-pane');
+  if(!pane){
+    pane=document.createElement('section');pane.id='group-pane';pane.style.cssText='position:fixed;inset:0;z-index:100000;background:#19191b;display:flex;flex-direction:column';
+    const bar=document.createElement('div');bar.style.cssText='display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid #414144';
+    const title=document.createElement('strong');title.textContent='Power 群聊';
+    const close=document.createElement('button');close.textContent='关闭群聊';close.onclick=()=>{pane.remove();void loadThreads();};
+    const frame=document.createElement('iframe');frame.title='Power 群聊';frame.style.cssText='border:0;width:100%;flex:1;min-height:0';
+    bar.append(title,close);pane.append(bar,frame);document.body.append(pane);
+  }
+  pane.querySelector('iframe').src=target.pathname+target.search;
+}
+window.addEventListener('message',e=>{if(e.origin!==location.origin)return;if(e.data?.type==='power-group-close'){$('#group-pane')?.remove();void loadThreads();}else if(e.data?.type==='power-group-updated')void loadThreads();});
 
 async function open(id, markRead = true) {
   const view = ++chatView;
