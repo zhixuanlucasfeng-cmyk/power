@@ -638,7 +638,7 @@ const jobs = createJobs({home:HOME, workspaces, externalBusy:()=>control.busy(),
     const t=loadThread(job.childThread),tail=t.events.slice(job.turnStart ?? t.events.findLastIndex(e=>e.t==='user'));
     if(runnerAlive(t.runner))return null;
     const done=tail.findLast(e=>e.t==='done');
-    if(job.team){if(t.jobId!==job.id||!done||done.interrupted||!t.task)return null;const verified=['completed','answered'].includes(t.task.status)&&(job.team.kind==='message'||t.task.kind==='work');return {text:t.task.summary,error:t.task.error,status:verified?t.task.status:t.task.status==='waiting_user'?'waiting_user':'blocked',verified,checks:t.task.checks};}
+    if(job.team){if(t.jobId!==job.id||!done||done.interrupted||!t.task)return null;const verified=job.team.kind==='message'?['completed','answered','skipped'].includes(t.task.status):t.task.kind==='work'&&t.task.status==='completed';return {text:t.task.summary,error:t.task.error,status:verified?t.task.status:t.task.status==='waiting_user'?'waiting_user':'blocked',verified,checks:t.task.checks};}
     return done&&!done.interrupted?{text:tail.filter(e=>e.t==='text').map(e=>e.d).join('\n').slice(-20000),error:done.error}:null;
   }, stop:(id)=>running.get(id)?.kill(),
   onUpdate:(job)=>{ const event={t:'job',id:job.id,title:job.title,status:job.status,childThread:job.childThread};
@@ -655,7 +655,7 @@ const jobs = createJobs({home:HOME, workspaces, externalBusy:()=>control.busy(),
     let savedAt=0;
     await runChat(prep,()=>{if(Date.now()-savedAt>1000){savedAt=Date.now();saveThread(prep.t);onCheckpoint({at:new Date().toISOString(),eventCount:prep.t.events.length,text:lastReply(prep.t).slice(-4000)});}});
     const tail=prep.t.events.slice(turnStart),done=tail.findLast(e=>e.t==='done');
-    if(job.team){const task=prep.t.task,verified=!!task&&['completed','answered'].includes(task.status)&&(job.team.kind==='message'||task.kind==='work');return {text:task?.summary||lastReply(prep.t),status:verified?task.status:task?.status==='waiting_user'?'waiting_user':'blocked',verified,checks:task?.checks||[],error:verified?null:task?.error||'任务没有经过验证的交付'};}
+    if(job.team){const task=prep.t.task,verified=!!task&&(job.team.kind==='message'?['completed','answered','skipped'].includes(task.status):task.kind==='work'&&task.status==='completed');return {text:task?.summary||lastReply(prep.t),status:verified?task.status:task?.status==='waiting_user'?'waiting_user':'blocked',verified,checks:task?.checks||[],error:verified?null:task?.error||'任务没有经过验证的交付'};}
     return {text:tail.filter(e=>e.t==='text').map(e=>e.d).join('\n').slice(-20000),error:done?.error||(!done?'任务未产生完成记录，请检查对话后继续':null)};
   }});
 

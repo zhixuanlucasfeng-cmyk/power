@@ -46,3 +46,8 @@ test('restart resumes CEO oversight without replaying an interrupted employee jo
  rows.find(j=>j.team.taskId===task.id).status='interrupted';Object.assign(rows.find(j=>j.team.teamId===team.id&&j.team.memberId==='lead'),{status:'answered',verified:true});store.close();const next=mod.createTeams(opts);t.after(()=>next.close());next.resumeSafe();
  assert.equal(next.get(team.id).status,'active');assert.equal(next.get(team.id).tasks.find(x=>x.id===task.id).status,'interrupted');assert.equal(rows.filter(j=>j.team.taskId===task.id).length,1);
 });
+test('an honestly skipped coordination message is visible to the lead and does not block the employee',async t=>{
+ const {store,team,rows}=fixture(t);const msg=store.action(team.id,'user',{action:'send',to:'a',text:'Review if needed'});await store.tick();
+ Object.assign(rows.find(j=>j.team.memberId==='a'),{status:'skipped',verified:true,result:'No confirmed defect'});await store.tick();
+ const state=store.get(team.id);assert.equal(state.members.find(m=>m.id==='a').state,'idle');assert.equal(state.messages.find(m=>m.id===msg.id).status,'processed');assert.ok(state.messages.some(m=>m.to==='lead'&&m.text.includes('No confirmed defect')));
+});
