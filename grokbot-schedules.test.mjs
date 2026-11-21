@@ -66,3 +66,13 @@ test('failed employee turn is recorded as failed and is not repeated', async () 
     scheduler.close();
   } finally { rmSync(home, { recursive:true, force:true }); }
 });
+test('CEO review schedule queues a team message without claiming team work is complete',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'power-ceo-schedule-'));
+ try{writeFileSync(join(home,'schedules.json'),'[]');let calls=0;
+  const scheduler=createScheduler({home,running:new Map(),notify:()=>{},prepareChat:()=>{throw Error('must use team')},runChat:async()=>{throw Error('must use team')},dispatchTeam:(s,id)=>{calls++;assert.equal(s.teamId,'team-1');assert.ok(id);return 'queued for Makima';}});
+  scheduler.upsert({id:'employee-ceo',name:'CEO review',teamId:'team-1',char:'makima',text:'Review tasks',enabled:true,when:{type:'every',minutes:60}});
+  assert.equal(scheduler.runNow('employee-ceo'),true);
+  for(let i=0;i<20&&scheduler.list()[0].runs?.[0]?.status!=='queued';i++)await new Promise(r=>setTimeout(r,10));
+  assert.equal(calls,1);assert.equal(scheduler.list()[0].lastStatus,'queued');scheduler.close();
+ }finally{rmSync(home,{recursive:true,force:true});}
+});

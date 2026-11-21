@@ -588,7 +588,10 @@ async function send(req, res) {
 }
 
 // Scheduled results also reach the paired phone.
-const scheduler = createScheduler({ home: HOME, prepareChat, runChat, running, notify: (title, body, thread) => { notify(title, body, thread); telegram.push(`${title}\n${body}`); }, log: (m) => console.error(m) });
+const scheduler = createScheduler({ home: HOME, prepareChat, runChat, running, notify: (title, body, thread) => { notify(title, body, thread); telegram.push(`${title}\n${body}`); },
+  teamBlocked: s => { try { const t=teams.get(s.teamId),lead=t.members.find(m=>m.id===t.lead);return !!lead?.activeJob||t.messages.some(m=>m.to===t.lead&&m.status==='queued'); } catch { return false; } },
+  dispatchTeam: (s,runId) => { const t=teams.get(s.teamId);if(!t.continuous||t.status!=='active'||t.lead!==s.char)throw Error('持续团队未运行或队长不匹配');teams.action(t.id,'user',{action:'send',to:t.lead,text:s.text,requestId:`schedule:${s.id}:${runId}`});return `已送交 ${t.lead}；查看团队任务核对员工结果`; },
+  log: (m) => console.error(m) });
 const telegram = createTelegram({ loadSettings, saveSettings, prepareChat, runChat, allChars, approvals, uploads: UPLOADS, log: (m) => console.error(m) });
 async function requestApproval(b, signal) {
   const id = randomUUID().slice(0, 8);
@@ -700,6 +703,7 @@ setImmediate(()=>{for(const q of agentTools.listQuestions()){
   if(q.answer)void resumeLogin(q).catch(e=>notify('Power 登录继续失败',e.message,q.thread));
 }});
 const teamsTimer=setInterval(()=>{jobs.pump();teams.tick().catch(e=>console.error('Team scheduler:',e.message));},1000);teamsTimer.unref();
+setImmediate(()=>teams.resumeSafe());
 const onboarding=createOnboarding({home:HOME,root:DIR});
 let shuttingDown = false;
 async function shutdown() {
@@ -822,6 +826,7 @@ createServer(async (req, res) => {
     }
     if(p==='/api/workspaces' && req.method==='GET')return json(res,200,await workspaces.available());
     if(p==='/api/teams'&&req.method==='GET')return json(res,200,{teams:teams.list(),characters:characters(),tools:TEAM_TOOLS});
+    if(p==='/api/portfolio'&&req.method==='GET'){const file=join(HOME,'project-portfolio.json');return json(res,200,existsSync(file)?JSON.parse(readFileSync(file,'utf8')):{entries:[]});}
     if(p==='/api/teams'&&req.method==='POST'){const b=await readBody(req);if(!existsSync(b.dir||'')||!statSync(b.dir).isDirectory())throw Error('项目目录不存在');return json(res,200,teams.create(b));}
     if(p==='/api/teams/action'&&req.method==='POST'){const b=await readBody(req);return json(res,200,teams.action(b.id,'user',b));}
     if(p==='/teams-ui.js'){res.writeHead(200,{'content-type':'text/javascript; charset=utf-8'});return res.end(readFileSync(join(DIR,'teams-ui.js')));}

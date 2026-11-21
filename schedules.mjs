@@ -17,7 +17,7 @@ export function isDue(s, now = new Date()) {
   return now >= at && (!last || last < at);
 }
 
-export function createScheduler({ home, prepareChat, runChat, running, notify, log = () => {} }) {
+export function createScheduler({ home, prepareChat, runChat, running, notify, dispatchTeam, teamBlocked = () => false, log = () => {} }) {
   const file = join(home, 'schedules.json');
   const load = () => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return []; } };
   const save = (list) => writeFileSync(file, JSON.stringify(list, null, 1));
@@ -33,7 +33,9 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
   const due = isDue;
 
   const blocked = s => {
-    if (busy.has(s.id) || running.has(s.thread)) return true;
+    if (busy.has(s.id)) return true;
+    if (s.teamId) return teamBlocked(s);
+    if (running.has(s.thread)) return true;
     try{if(JSON.parse(readFileSync(join(home,'pending-logins.json'),'utf8')).some(q=>q.thread===s.thread))return true;}catch{}
     try { return JSON.parse(readFileSync(join(home,'threads',`${s.thread}.json`),'utf8')).task?.status === 'waiting_user'; } catch { return false; }
   };
@@ -44,6 +46,13 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
     const runId = randomUUID();
     if (cur) { cur.lastRun = new Date().toISOString(); cur.runs = [{ id: runId, started: cur.lastRun, status: 'running' }, ...(cur.runs || [])].slice(0, 20); save(list); }
     try {
+      if (s.teamId) {
+        if (!dispatchTeam) throw Error('团队调度未连接');
+        const result = await dispatchTeam(s, runId);
+        const after = load(), x = after.find(y => y.id === s.id);
+        if (x) { x.lastStatus = 'queued'; x.lastResult = String(result || '已送交队长，等待员工执行与核验').slice(0, 2000); Object.assign(x.runs?.find(r => r.id === runId) || {}, { status:'queued', result:x.lastResult, finished:new Date().toISOString() }); save(after); }
+        return;
+      }
       const thread = s.thread && existsSync(join(home, 'threads', `${s.thread}.json`)) && !running.has(s.thread) ? s.thread : undefined;
       // Employee work can have side effects; a failed turn stays visible for review instead of repeating it blindly.
       const maxAttempts = s.id.startsWith('employee-') ? 1 : 3;
@@ -78,12 +87,13 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
     recordResult(id,t,reply){const list=load(),s=list.find(x=>x.id===id);if(s){s.thread=t.id;s.lastStatus=t.task?.status||'completed';s.lastResult=(t.task?.summary||t.task?.error||reply||'').slice(0,2000);save(list);}},
     close: () => clearInterval(timer),
     upsert(b, {allowSendPolicy=false}={}) {
-      const list = load(), s = list.find((x) => x.id === b.id) ?? { id: randomUUID().slice(0, 8), enabled: true };
+      const list = load(), id = /^[\w-]{1,80}$/.test(b.id||'') ? b.id : randomUUID().slice(0, 8), s = list.find((x) => x.id === id) ?? { id, enabled: true };
       if (b.dir && (!isAbsolute(b.dir) || !existsSync(b.dir))) throw Error('工作文件夹必须是存在的绝对路径');
       Object.assign(s, {
         name: String(b.name ?? s.name ?? '定时任务').slice(0, 40), text: String(b.text ?? s.text ?? '').slice(0, 4000),
         char: b.members?.length > 1 ? undefined : b.char ?? s.char, members: b.members?.length > 1 ? b.members.slice(0, 8) : undefined,
         when: b.when ?? s.when ?? { type: 'daily', time: '08:00' }, enabled: b.enabled ?? s.enabled, dir: b.dir ?? s.dir,
+        teamId: b.teamId ?? s.teamId,
         mode: b.mode === 'all' ? 'all' : b.mode === 'auto' ? 'auto' : s.mode ?? 'auto',
       });
       if(allowSendPolicy && Object.hasOwn(b,'sendPolicy')) {

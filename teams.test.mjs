@@ -20,3 +20,17 @@ test('all thirteen characters fit in one team and a full job queue defers work w
  await store.tick();assert.equal(starts,0);assert.equal(store.get(team.id).members[0].state,'idle');assert.equal(store.get(team.id).messages[0].status,'queued');rows[0].status='completed';await store.tick();assert.equal(starts,1);
  assert.throws(()=>store.create({name:'Duplicate',goal:'x',dir:home,lead:'role0',members:['role0']}));
 });
+test('continuous CEO routes only registered project work and resumes safely after restart',async t=>{
+ const {store,opts,rows}=fixture(t);const fs=await import('node:fs');const project=join(opts.home,'registered');fs.mkdirSync(project);
+ const team=store.create({name:'Portfolio',goal:'Delegate',dir:opts.home,lead:'lead',members:['a','b'],continuous:true,projectDirs:[project]});
+ assert.throws(()=>store.action(team.id,'lead',{action:'finish',summary:'done'}),/持续团队/);
+ assert.throws(()=>store.action(team.id,'lead',{action:'add',title:'Bad',prompt:'work',dir:'/tmp',assignee:'a'}),/清单/);
+ const task=store.action(team.id,'lead',{action:'add',title:'Project task',prompt:'work',dir:project,assignee:'a'});
+ await store.tick();assert.equal(rows.find(j=>j.team.taskId===task.id).dir,fs.realpathSync(project));
+ store.close();const next=mod.createTeams(opts);t.after(()=>next.close());assert.equal(next.get(team.id).status,'paused');
+ next.resumeSafe();assert.equal(next.get(team.id).status,'paused');
+});
+test('idle continuous team resumes its queued CEO review after restart',t=>{
+ const {store,opts}=fixture(t);const team=store.create({name:'Portfolio',goal:'Delegate',dir:opts.home,lead:'lead',members:['a'],continuous:true});store.close();
+ const next=mod.createTeams(opts);t.after(()=>next.close());assert.equal(next.get(team.id).status,'paused');next.resumeSafe();assert.equal(next.get(team.id).status,'active');assert.equal(next.get(team.id).messages[0].status,'queued');
+});
