@@ -895,10 +895,17 @@ document.addEventListener('click',async e=>{
 
 function hero() {
   turn = null; $('#chat').onclick = $('#chat').onchange = null;
-  $('#chat').innerHTML = `<div class="hero dispatch"><div class="dispatch-intro csm-only"><h1>让你的 Agent<span>成为真正的员工。</span></h1></div><h1 class="classic-hero"><img class="herologo" src="/avatar/logo" alt="POWER" onerror="this.outerHTML=\'POWER\'"></h1><p>${esc(META?.settings?.slogan || '每个角色负责自己的领域，持续推进任务，并在同一聊天里汇报。')}</p><div class="bot-intro"><b>玛奇玛管项目 · 蕾塞看微信 · 秋管学校邮件</b><span>任务会在各自的聊天里续跑和汇报。学校 Gmail 待登录后启用；外发仍需确认。</span><button id="bot-routines" class="mini">管理 AI 员工</button></div><div class="cards">` +
+  $('#chat').innerHTML = `<div class="hero dispatch"><div class="dispatch-intro csm-only"><h1>让你的 Agent<span>成为真正的员工。</span></h1></div><h1 class="classic-hero"><img class="herologo" src="/avatar/logo" alt="POWER" onerror="this.outerHTML=\'POWER\'"></h1><p>${esc(META?.settings?.slogan || '每个角色负责自己的领域，持续推进任务，并在同一聊天里汇报。')}</p><div class="bot-intro"><b>玛奇玛统筹 ~/Developer · 特异4课执行 · 武器人研究收入</b><span>项目变现、合作线索和投资研究每周汇报；秋的学校日程待登录学校 Gmail 后启用。</span><button id="bot-routines" class="mini">管理 AI 员工</button><button id="bot-weapons" class="mini">召集武器人</button></div><div class="cards">` +
     visible().map(([k, c]) => `<div class="card ${k === char ? 'on' : ''}" data-c="${k}" style="--k:${look(k).k}">${badge(k)}<b>${esc(nm(k))}</b><small>${c.role} · ${esc(modelName(c.model))}</small></div>`).join('') +
     `</div></div>`;
   $('#bot-routines').onclick = () => { settingsPage(); document.querySelector('#scheds')?.scrollIntoView({ behavior: 'smooth' }); };
+  $('#bot-weapons').onclick = () => {
+    const members = ['reze', 'katana', 'miri', 'quanxi', 'barem', 'spear', 'whip'].filter(k => META.chars[k] && !META.settings.hidden?.includes(k));
+    if (members.length < 2) return alert('至少启用两名武器人角色');
+    const developerDir = PROJECTS.makima?.find(d => d.endsWith('/Developer'));
+    if (developerDir) setDir(developerDir);
+    startGroup(members, 1, 'auto');
+  };
   contractStatus("idle");
 }
 

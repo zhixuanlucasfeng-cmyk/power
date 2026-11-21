@@ -33,6 +33,23 @@ test('employee does not auto-run before its first scheduled time', () => {
   assert.equal(isDue(s, new Date('2026-11-21T05:00:00.000Z')), true);
 });
 
+test('scheduled weapon team keeps members and discussion mode', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'power-weapon-test-'));
+  try {
+    mkdirSync(join(home, 'threads'));
+    writeFileSync(join(home, 'schedules.json'), '[]');
+    const seen = [];
+    const scheduler = createScheduler({ home, running:new Map(), notify:()=>{}, prepareChat:b=>{ seen.push(b); return { t:{ id:'weapon-thread', events:[] } }; }, runChat:async()=>({ t:{ id:'weapon-thread', task:{ status:'completed' }, events:[{ t:'done' }] }, reply:'done' }) });
+    const team = scheduler.upsert({ id:'employee-revenue-projects', name:'Revenue', members:['reze','katana','miri'], mode:'all', text:'Research', enabled:true, when:{ type:'daily', time:'10:00', days:[1] } });
+    assert.equal(team.mode, 'all');
+    assert.equal(scheduler.runNow(team.id), true);
+    for (let i=0;i<20 && !seen.length;i++) await new Promise(r=>setTimeout(r,10));
+    assert.deepEqual(seen[0].members, ['reze','katana','miri']);
+    assert.equal(seen[0].mode, 'all');
+    scheduler.close();
+  } finally { rmSync(home, { recursive:true, force:true }); }
+});
+
 test('failed employee turn is recorded as failed and is not repeated', async () => {
   const home = mkdtempSync(join(tmpdir(), 'power-employee-fail-'));
   try {

@@ -50,7 +50,7 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
       let t, reply;
       for (let attempt = 1; ; attempt++) {
         try {
-          const prep = prepareChat({ thread: thread ?? t?.id, text: s.text, char: s.char, members: s.members, dir: s.dir, mode: 'auto', source: 'schedule' });
+          const prep = prepareChat({ thread: thread ?? t?.id, text: s.text, char: s.char, members: s.members, dir: s.dir, mode: s.mode === 'all' ? 'all' : 'auto', source: 'schedule' });
           prep.scheduleId = s.id;
           const started=load(), current=started.find(x=>x.id===s.id);
           if(current){current.thread=prep.t.id;save(started);}
@@ -84,6 +84,7 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
         name: String(b.name ?? s.name ?? '定时任务').slice(0, 40), text: String(b.text ?? s.text ?? '').slice(0, 4000),
         char: b.members?.length > 1 ? undefined : b.char ?? s.char, members: b.members?.length > 1 ? b.members.slice(0, 8) : undefined,
         when: b.when ?? s.when ?? { type: 'daily', time: '08:00' }, enabled: b.enabled ?? s.enabled, dir: b.dir ?? s.dir,
+        mode: b.mode === 'all' ? 'all' : b.mode === 'auto' ? 'auto' : s.mode ?? 'auto',
       });
       if(allowSendPolicy && Object.hasOwn(b,'sendPolicy')) {
         const p=b.sendPolicy;
