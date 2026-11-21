@@ -734,6 +734,7 @@ try { document.documentElement.classList.toggle('ws', localStorage.getItem('powe
         <option value="high">思考 · 高</option><option value="xhigh">思考 · 很高</option><option value="max">思考 · 最大</option>
       </select>
       <button id="browsert" title="打开右侧浏览器">🌐 浏览器</button>
+      <button id="groupst" title="查看我的群聊" onclick="location.href='/group'">💬 群聊</button>
       <button id="memt" title="打开 / 收起记忆本">🧠 记忆本</button>
       <button id="pactt" title="恶魔契约：Contract 工具网关">📜 契约</button>
     </div>
@@ -2030,7 +2031,7 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
   body.append(pane);
 
   // Header keeps preview toggles + ⋯; everything else goes into the menu (including buttons other scripts add later).
-  const KEEP = new Set(['browsert', 'workbencht', 'wsmore']);
+  const KEEP = new Set(['browsert', 'groupst', 'workbencht', 'wsmore']);
   const more = mk('button', { id: 'wsmore', className: 'wsicon', title: '更多', ariaLabel: '更多选项', ariaHasPopup: 'true' }, '⋯');
   const menu = mk('div', { id: 'wsmenu', role: 'menu' });
   const layoutBtn = mk('button', { id: 'wslayout', onclick: () => switchLayout('legacy') }, '↩︎ 切回旧版布局');
