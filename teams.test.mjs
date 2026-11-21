@@ -41,3 +41,8 @@ test('team status distinguishes queued jobs from work actually running',async t=
  rows.find(x=>x.team.taskId===task.id).status='running';
  assert.equal(store.get(team.id).tasks.find(x=>x.id===task.id).status,'running');
 });
+test('restart resumes CEO oversight without replaying an interrupted employee job',async t=>{
+ const {store,opts,rows}=fixture(t);const team=store.create({name:'Portfolio',goal:'Delegate',dir:opts.home,lead:'lead',members:['a'],continuous:true});const task=store.action(team.id,'lead',{action:'add',title:'A',prompt:'work',assignee:'a'});await store.tick();
+ rows.find(j=>j.team.taskId===task.id).status='interrupted';Object.assign(rows.find(j=>j.team.teamId===team.id&&j.team.memberId==='lead'),{status:'answered',verified:true});store.close();const next=mod.createTeams(opts);t.after(()=>next.close());next.resumeSafe();
+ assert.equal(next.get(team.id).status,'active');assert.equal(next.get(team.id).tasks.find(x=>x.id===task.id).status,'interrupted');assert.equal(rows.filter(j=>j.team.taskId===task.id).length,1);
+});
