@@ -94,6 +94,10 @@ test('Codex characters can join a larger room through the no-tool Claude chat ha
  const calls=[];const {group}=setup(t,{harness:fake(['Codex character reply'],calls)});assert.equal(group.state().characters.find(c=>c.id==='x').chatEngine,'claude');const r=await room(group,['a','b','c','d','x'],'auto');await group.action({action:'send',roomId:r.id,text:'@Codex 请回答',requestId:'1'});const done=await settled(group,r.id);assert.deepEqual(done.members,['a','b','c','d','x']);assert.deepEqual(done.job.participants,['x']);assert.equal(calls[0].engine,'claude');assert.equal(calls[0].mode,'chat');assert.equal(calls[0].bin,'fake');assert.match(calls[0].system,/你是 Codex/);
 });
 
+test('group state keeps roster IDs when character resolver omits them',async t=>{
+ const calls=[];const authIds=[];const {group}=setup(t,{resolveCharacter:id=>{const c=chars.find(c=>c.id===id);if(!c)return null;const {id:unused,...resolved}=c;return resolved;},authFor:id=>(authIds.push(id),'login'),harness:fake(['reply'],calls)});assert.equal(group.state().characters.find(c=>c.id==='x').chatEngine,'claude');const r=await room(group,['a','x'],'auto');await group.action({action:'send',roomId:r.id,text:'@x hello',requestId:'1'});await settled(group,r.id);assert.equal(calls[0].engine,'claude');assert.equal(authIds.includes('a'),true);
+});
+
 test('characters without a usable no-tool Claude CLI remain visible but cannot join',async t=>{
  const {group}=setup(t,{harness:()=>{assert.fail('must not invoke');},resolveCharacter:id=>({...chars.find(c=>c.id===id),bin:null})});assert.equal(group.state().characters.find(c=>c.id==='x').supported,false);await assert.rejects(room(group,['x']));await assert.rejects(room(group,['a']));assert.equal(group.state().rooms.length,0);
 });
