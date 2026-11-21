@@ -608,6 +608,10 @@ try { document.documentElement.classList.toggle('ws', localStorage.getItem('powe
   html[data-theme="clean"] .cmenu, html[data-theme="clean"] #wsmenu { background:#232327f5; border-color:#3a3a42; }
 </style>
 <style id="grok-dashboard">
+  html[data-theme="chainsaw"] #csm-nav { grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; margin-bottom:10px; }
+  html[data-theme="chainsaw"] #csm-nav button { gap:8px; min-width:0; padding:7px 8px; font-size:11px; }
+  html[data-theme="chainsaw"] #csm-nav svg { width:17px; height:17px; }
+  html[data-theme="chainsaw"] #csm-nav button.active { background:#312822; color:var(--saw); }
   #chat:has(#dashboard) { padding:24px clamp(20px,3vw,48px) 36px; }
   .ws .hero#dashboard { margin:0; max-width:1420px; text-align:left; }
   #dashboard .dash-head { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; padding:14px 0 22px; border-bottom:1px solid var(--line); }
@@ -650,6 +654,43 @@ try { document.documentElement.classList.toggle('ws', localStorage.getItem('powe
   #dashboard .card small { font:10px/1.4 var(--cjk); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   @media(max-width:900px) { #dashboard .dash-grid { grid-template-columns:1fr; } #dashboard .dash-panel { min-height:0; } }
   @media(max-width:620px) { #dashboard .dash-head { align-items:flex-start; } #dashboard .dash-head > button { margin-top:5px; } #dashboard .dash-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } #dashboard .dash-metrics > div:nth-child(2) { border-right:0; } #dashboard .dash-metrics > div:nth-child(-n+2) { border-bottom:1px solid var(--line); } #dashboard .cards { grid-template-columns:repeat(2,minmax(0,1fr)); } #chat:has(#dashboard) { padding:16px 14px 28px; } }
+  #chat:has(#grok-page) { padding:26px clamp(18px,3vw,46px) 40px; }
+  body:has(#grok-page) #composer { display:none; }
+  #grok-page { width:min(100%,1160px); margin:0 auto; color:var(--text); text-align:left; }
+  #grok-page .page-kicker { color:var(--saw,#ecac45); font:600 10px var(--mono); letter-spacing:1.5px; }
+  #grok-page h1 { margin:5px 0 3px; font:800 clamp(25px,3vw,38px)/1.3 var(--cjk); }
+  #grok-page .page-lead { margin:0 0 22px; color:var(--dim); font-size:12px; }
+  #grok-page .page-toolbar { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin:0 0 18px; }
+  #grok-page .page-toolbar button[aria-pressed="true"] { color:var(--saw,#ecac45); border-color:var(--saw,#ecac45); }
+  #grok-page .page-toolbar input { min-width:180px; flex:1; max-width:360px; padding:7px 10px; color:var(--text); background:var(--ink2); border:1px solid var(--line); border-radius:3px; font:12px var(--cjk); }
+  #grok-page .page-list { display:grid; gap:9px; }
+  #grok-page .page-card { border:1px solid var(--line); background:var(--ink2); padding:14px 16px; min-width:0; }
+  #grok-page .page-card-head { display:flex; align-items:center; gap:10px; min-width:0; }
+  #grok-page .page-card-head > div { min-width:0; flex:1; }
+  #grok-page .page-card b { display:block; font:700 13px/1.5 var(--cjk); overflow-wrap:anywhere; }
+  #grok-page .page-card small { display:block; color:var(--dim); font:11px/1.6 var(--cjk); }
+  #grok-page .page-card p { margin:10px 0; color:var(--dim); font:12px/1.6 var(--cjk); white-space:pre-wrap; overflow-wrap:anywhere; }
+  #grok-page .page-card .page-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  #grok-page .state-tag { padding:3px 7px; border:1px solid var(--line); color:var(--dim); font:10px var(--cjk); white-space:nowrap; }
+  #grok-page .state-tag.running { color:var(--saw,#ecac45); border-color:var(--saw,#ecac45); }
+  #grok-page .state-tag.failed,#grok-page .state-tag.blocked,#grok-page .state-tag.interrupted { color:#ee858e; border-color:#95414a; }
+  #grok-page .state-tag.completed { color:#91cbb1; border-color:#497661; }
+  #grok-page .task-steps { margin:12px 0 0; padding:0; list-style:none; border-top:1px solid var(--line); }
+  #grok-page .task-steps li { display:flex; gap:9px; padding:7px 2px; border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent); font:11px/1.5 var(--cjk); }
+  #grok-page .task-steps i { color:var(--saw,#ecac45); font-style:normal; }
+  #grok-page .empty-page { padding:32px 20px; border:1px dashed var(--line); color:var(--dim); font-size:12px; }
+  #grok-page .page-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  #grok-page .library-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; }
+  #grok-page .library-grid .page-card img { width:100%; height:115px; object-fit:cover; background:#151413; margin-bottom:8px; }
+  #mem .mem-actions { display:flex; gap:6px; padding:0 14px 10px; }
+  #mem #mem-form { display:grid; gap:7px; padding:0 14px 12px; }
+  #mem #mem-form[hidden] { display:none; }
+  #mem #mem-form textarea,#mem #mem-form input { width:100%; min-height:0; padding:7px 9px; border:1px solid var(--line); border-radius:3px; color:var(--text); background:var(--ink2); font:12px var(--cjk); }
+  #mem #mem-form textarea { min-height:96px; resize:vertical; }
+  #mem #mem-form .row2 { display:flex; gap:6px; }
+  #memlist .m { padding-right:65px; }
+  #memlist .m .edit { position:absolute; top:5px; right:28px; border:0; background:none; color:var(--dim); padding:2px 5px; }
+  @media(max-width:720px) { #grok-page .page-columns { grid-template-columns:1fr; } #grok-page .page-card { padding:12px; } #chat:has(#grok-page) { padding:18px 14px 32px; } }
 </style>
 <link rel="stylesheet" href="/user-theme.css">
 </head>
@@ -658,7 +699,14 @@ try { document.documentElement.classList.toggle('ws', localStorage.getItem('powe
   <div class="logo"><img src="/avatar/logo" alt="POWER" onerror="this.outerHTML='POWER'"></div>
   <div class="tag">Grok Bot 版 · 你的私人 Agent 小队 <button id="gear" class="mini" title="设置">⚙️ 设置</button></div>
   <nav id="csm-nav" class="csm-only" aria-label="主导航">
-    <button data-nav="tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v13l-7 5-7-5zM8 8h8M8 12h6"/></svg>总览</button>
+    <button data-nav="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z"/></svg>总览</button>
+    <button data-nav="tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v13l-7 5-7-5zM8 8h8M8 12h6"/></svg>任务</button>
+    <button data-nav="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>动态</button>
+    <button data-nav="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h7l2 3h9v12H3zM7 12h10M7 16h7"/></svg>文件</button>
+    <button data-nav="skills"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-7-4-7 4zM8 8h8M8 11h6"/></svg>技能</button>
+    <button data-nav="network"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 11l10-5M7 13l10 5"/></svg>协作</button>
+    <button data-nav="routines"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>定时</button>
+    <button data-nav="connections"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8a4 4 0 0 1 6 0l2 2M8 14l2 2a4 4 0 0 0 6-6M4 20l7-7M13 11l7-7"/></svg>连接</button>
     <button data-nav="pact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 18 3 3 14-14-3-3zM5 16l3 3M11 10l3 3M15 6l3 3M2 22l4-4"/></svg>契约</button>
     <button data-nav="files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h7l2 3h9v12H3zM7 12h10M7 16h7"/></svg>档案</button>
     <button data-nav="memory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c-3-2-7 0-7 4-3 2-2 7 1 8 0 3 3 5 6 4m0-16c3-2 7 0 7 4 3 2 2 7-1 8 0 3-3 5-6 4M12 4v16M8 10l4 2 4-2"/></svg>记忆</button>
@@ -716,6 +764,8 @@ try { document.documentElement.classList.toggle('ws', localStorage.getItem('powe
 </section>
 <section id="mem">
   <div class="sec" style="padding-top:20px">记忆本</div>
+  <div class="mem-actions"><button id="memadd" class="mini">＋ 添加记忆</button></div>
+  <form id="mem-form" hidden><textarea id="mem-content" maxlength="10000" placeholder="记录需要长期记住的事实" required></textarea><input id="mem-tags" maxlength="200" placeholder="标签（可选，用空格分隔）"><div class="row2"><button type="submit">保存</button><button type="button" id="mem-cancel" class="mini">取消</button></div></form>
   <input id="q" placeholder="搜索它记得的事…">
   <div id="memlist"></div>
 </section>
@@ -802,7 +852,10 @@ function sendLabel() { return busy ? '停' : skin.theme === 'chainsaw' ? '电锯
 function restorePrevAppearance() { try { sessionStorage.setItem('powerDraft', $('#input').value); } catch {} location.search = '?appearance=previous'; }
 $('#dossier-close').onclick=()=>document.body.classList.remove('dossier-open');
 $('#csm-nav').onclick=e=>{const action=e.target.closest('[data-nav]')?.dataset.nav;if(!action)return;
-  if(action==='tasks') showDashboard();
+  document.body.classList.remove('ws-side-open');
+  if(action==='overview') showDashboard();
+  if(['tasks','activity','library','skills','routines','network'].includes(action)) void showWorkspacePage(action);
+  if(action==='connections') { settingsPage(); document.querySelector('#tg')?.scrollIntoView({behavior:'smooth'}); }
   if(action==='settings') settingsPage();
   if(action==='pact') $('#pactt').click();
   if(action==='memory') $('#memt').click();
@@ -941,6 +994,7 @@ document.addEventListener('click',async e=>{
 
 function hero() {
   turn = null; $('#chat').onclick = $('#chat').onchange = null;
+  document.querySelectorAll('#csm-nav [data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav==='overview'));
   $('#chat').innerHTML = `<div class="hero dispatch" id="dashboard">
     <div class="dash-head"><div><div class="dash-eyebrow">POWER / AGENT WORKSPACE</div><h1>你的 AI 小队，<span>现在在做什么。</span></h1><p>${esc(META?.settings?.slogan || '给角色交代任务，查看执行记录，完成后继续同一段对话。')}</p></div><button id="bot-routines" class="mini">管理任务 ↗</button></div>
     <div class="dash-metrics" id="dash-metrics" aria-label="团队状态"></div>
@@ -982,6 +1036,71 @@ async function paintDashboard() {
 }
 
 function showDashboard() { chatView++; cur = null; group = null; setBusy(false); hero(); renderTree(); }
+
+const pageNames = {tasks:['任务','查看实际执行状态与步骤','TASKS'],activity:['动态','来自真实对话与定时任务的活动','ACTIVITY'],library:['文件库','Power 已保存的成果文件','LIBRARY'],skills:['技能','已保存的可复用能力','SKILLS'],routines:['定时任务','查看和管理自动运行的工作','ROUTINES'],network:['协作网络','查看现有团队与成员分工','AGENT NETWORK']};
+const pageStates = {queued:'排队中',running:'执行中',checking:'验证中',delivering:'交付中',waiting_user:'等待你',blocked:'受阻',interrupted:'已中断',needs_review:'待复核',completed:'已完成',answered:'已回复',failed:'失败',cancelled:'已取消',skipped:'已跳过',paused:'已暂停'};
+const pageTime = value => value ? new Date(value).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}) : '时间未记录';
+const pageState = value => `<span class="state-tag ${esc(value || '')}">${esc(pageStates[value] || value || '未开始')}</span>`;
+const pageBlank = text => `<div class="empty-page">${esc(text)}</div>`;
+const pageRequest = path => fetch(path).then(async response => { if(!response.ok) throw Error((await response.json()).error || '读取失败'); return response.json(); });
+async function showWorkspacePage(kind) {
+  const meta = pageNames[kind]; if(!meta) return;
+  chatView++; cur=null; group=null; setBusy(false); turn=null; renderTree(); $('#chat').onclick=$('#chat').onchange=null;
+  document.querySelectorAll('#csm-nav [data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav===kind));
+  $('#hb').outerHTML = `<span id="hb" class="badge" style="--k:#a8824f">${esc(meta[0].slice(0,1))}</span>`;
+  $('#hn').textContent=meta[0]; $('#hr').textContent=meta[1];
+  $('#model').hidden=$('#effort').hidden=true;
+  $('#chat').innerHTML=`<div id="grok-page" data-kind="${kind}"><div class="page-kicker">POWER / ${meta[2]}</div><h1>${meta[0]}</h1><p class="page-lead">${meta[1]}</p><div class="page-toolbar"><button class="mini" data-page-refresh>刷新</button><button class="mini" data-agent="${esc(char)}">与 ${esc(nm(char))} 对话</button></div><div class="page-list" id="page-content">正在读取本机记录…</div></div>`;
+  const page=$('#grok-page'), body=page.querySelector('#page-content'), toolbar=page.querySelector('.page-toolbar');
+  page.onclick=async event=>{
+    const button=event.target.closest('button'); if(!button) return;
+    if(button.hasAttribute('data-page-refresh')) return void showWorkspacePage(kind);
+    if(button.dataset.thread) return void open(button.dataset.thread);
+    if(button.dataset.pageFilter) { page.querySelectorAll('[data-page-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===button))); page.querySelectorAll('[data-status]').forEach(x=>x.hidden=button.dataset.pageFilter!=='all'&&x.dataset.status!==button.dataset.pageFilter); return; }
+    if(button.dataset.artifact) return void window.openPowerArtifact?.(button.dataset.artifact);
+    if(button.dataset.project) { setDir(button.dataset.project); return void window.openPowerWorkbench?.('files'); }
+    if(button.dataset.workbench) return void window.openPowerWorkbench?.(button.dataset.workbench);
+    if(button.dataset.settingsTarget) { settingsPage(); document.querySelector('#'+button.dataset.settingsTarget)?.scrollIntoView({behavior:'smooth'}); return; }
+    if(button.dataset.scheduleToggle) { const item=page._schedules?.find(x=>x.id===button.dataset.scheduleToggle);if(!item)return;button.disabled=true;try{const response=await fetch('/api/schedules',{method:'POST',body:JSON.stringify({...item,enabled:!item.enabled})});if(!response.ok)throw Error((await response.json()).error||'更新失败');await showWorkspacePage('routines');}catch(error){button.disabled=false;alert(error.message);}return; }
+    if(button.dataset.agent) return void switchTo(button.dataset.agent);
+  };
+  try {
+    if(kind==='tasks') {
+      const [threads,jobsData,teamsData]=await Promise.all([pageRequest('/api/threads'),pageRequest('/api/jobs'),pageRequest('/api/teams')]);
+      const detailed=await Promise.all(threads.filter(x=>!x.archived).map(x=>pageRequest('/api/thread/'+encodeURIComponent(x.id)).catch(()=>null)));
+      if(!page.isConnected)return;
+      const rows=[...detailed.filter(x=>x?.task).map(x=>({id:x.task.id,title:x.title,goal:x.task.goal,agent:x.char,status:x.task.status,created:x.task.created,updated:x.task.updated,plan:x.task.plan,thread:x.id,source:'对话任务'})),
+        ...(jobsData.jobs||[]).map(x=>({id:x.id,title:x.title,goal:x.prompt,agent:x.char,status:x.status,created:x.created,updated:x.updated,thread:x.childThread,source:'后台任务'})),
+        ...(teamsData.teams||[]).flatMap(t=>(t.tasks||[]).map(x=>({id:x.id,title:x.title||x.prompt,goal:x.prompt,agent:x.assignee,status:x.status,created:x.created||t.created,updated:x.updated||t.updated,source:'团队 · '+t.name,team:t.id})))].sort((a,b)=>String(b.updated||b.created).localeCompare(String(a.updated||a.created)));
+      const bucket=s=>['running','checking','delivering','queued'].includes(s)?'progress':['waiting_user','blocked','interrupted','needs_review'].includes(s)?'waiting':['completed','answered'].includes(s)?'done':'failed';
+      toolbar.insertAdjacentHTML('beforeend',['all','progress','waiting','done','failed'].map((key,i)=>`<button class="mini" data-page-filter="${key}" aria-pressed="${i===0}">${['全部','进行中','等待处理','已完成','失败'][i]} · ${key==='all'?rows.length:rows.filter(x=>bucket(x.status)===key).length}</button>`).join(''));
+      body.innerHTML=rows.length?rows.map(x=>`<article class="page-card" data-status="${bucket(x.status)}"><div class="page-card-head">${badge(x.agent||char,true)}<div><b>${esc(x.title||x.goal||'未命名任务')}</b><small>${esc(x.source)} · ${esc(nm(x.agent||char))} · 创建 ${pageTime(x.created)} · 更新 ${pageTime(x.updated)}</small></div>${pageState(x.status)}</div><p>${esc(String(x.goal||'').slice(0,240))}</p>${x.plan?.length?`<details><summary>实际步骤 · ${x.plan.filter(s=>s.status==='completed').length}/${x.plan.length} 完成</summary><ol class="task-steps">${x.plan.map(s=>`<li><i>${s.status==='completed'?'✓':s.status==='in_progress'?'◉':'○'}</i><span>${esc(s.step)}</span></li>`).join('')}</ol></details>`:''}<div class="page-actions">${x.thread?`<button class="mini" data-thread="${esc(x.thread)}">打开对话</button>`:''}${x.team?`<button class="mini" data-workbench="teams">查看团队</button>`:''}</div></article>`).join(''):pageBlank('还没有可显示的任务。给角色交代一项任务后，这里会记录实际执行状态。');
+    } else if(kind==='activity') {
+      const [threads,schedules,jobsData]=await Promise.all([pageRequest('/api/threads'),pageRequest('/api/schedules'),pageRequest('/api/jobs')]);
+      if(!page.isConnected)return;
+      const entries=[...threads.filter(x=>!x.archived).map(x=>({at:x.updated,title:x.title,detail:x.running?'正在执行':x.unread?'完成待查看':'对话已更新',agent:x.char||x.members?.[0],thread:x.id,status:x.running?'running':x.unread?'completed':''})),...schedules.flatMap(s=>(s.runs||[]).map(r=>({at:r.started,title:s.name,detail:`定时任务 · ${pageStates[r.status]||r.status}${r.result?' · '+r.result.slice(0,120):''}`,agent:s.char,thread:r.thread||s.thread,status:r.status}))),...(jobsData.jobs||[]).map(x=>({at:x.updated||x.created,title:x.title,detail:`后台任务 · ${pageStates[x.status]||x.status}`,agent:x.char,thread:x.childThread,status:x.status}))].sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,100);
+      body.innerHTML=entries.length?entries.map(x=>`<article class="page-card"><div class="page-card-head">${badge(x.agent||char,true)}<div><b>${esc(x.title)}</b><small>${esc(x.detail)} · ${pageTime(x.at)}</small></div>${x.status?pageState(x.status):''}</div>${x.thread?`<div class="page-actions"><button class="mini" data-thread="${esc(x.thread)}">查看记录</button></div>`:''}</article>`).join(''):pageBlank('还没有活动。角色开始工作后，这里会显示真实记录。');
+    } else if(kind==='library') {
+      const [files,projects]=await Promise.all([pageRequest('/api/artifacts'),pageRequest('/api/projects')]); if(!page.isConnected)return;
+      const folders=new Map();for(const [agent,dirs] of Object.entries(projects))for(const dir of dirs){if(dir===META.home)continue;const people=folders.get(dir)||[];people.push(agent);folders.set(dir,people);}
+      toolbar.insertAdjacentHTML('beforeend','<input id="library-search" type="search" placeholder="搜索已保存文件" aria-label="搜索已保存文件"><button class="mini" data-workbench="files">打开文件工作台</button>');
+      const paint=q=>{const term=q.toLowerCase(),found=files.filter(x=>x.title.toLowerCase().includes(term)),dirs=[...folders].filter(([path])=>path.toLowerCase().includes(term));body.className='library-grid';body.innerHTML=(found.map(x=>`<article class="page-card">${x.image?`<img src="${esc(x.url)}" alt="${esc(x.title)}" loading="lazy">`:''}<b>${esc(x.title)}</b><small>${esc(x.size)} 字节 · ${pageTime(x.modified)}</small><div class="page-actions"><button class="mini" data-artifact="${esc(x.id)}">预览</button><a href="${esc(x.url)}" download>下载</a></div></article>`).join('')+dirs.map(([path,people])=>`<article class="page-card"><b>📁 ${esc(base(path))}</b><small>项目 · ${esc(short(path))}</small><small>${esc([...new Set(people)].map(nm).join('、'))}</small><div class="page-actions"><button class="mini" data-project="${esc(path)}">打开项目文件</button></div></article>`).join(''))||pageBlank(q?'没有匹配的文件或项目。':'还没有已保存的成果文件或登记的项目。');};paint('');toolbar.querySelector('#library-search').oninput=e=>paint(e.target.value);
+    } else if(kind==='skills') {
+      const data=await pageRequest('/api/memory'); if(!page.isConnected)return;
+      toolbar.insertAdjacentHTML('beforeend','<button class="mini" data-settings-target="scheds">管理自动任务</button>');
+      body.innerHTML=data.skills?.length?data.skills.map(x=>`<article class="page-card"><b>${esc(x.name)}</b><p>${esc(x.description)}</p></article>`).join(''):pageBlank('目前没有保存的技能。角色完成可复用的流程后，技能会出现在这里。');
+    } else if(kind==='routines') {
+      const schedules=await pageRequest('/api/schedules'); if(!page.isConnected)return;page._schedules=schedules;
+      toolbar.insertAdjacentHTML('beforeend','<button class="mini" data-settings-target="scheds">新建或管理定时任务</button>');
+      body.innerHTML=schedules.length?schedules.map(x=>`<article class="page-card"><div class="page-card-head">${badge(x.char||x.members?.[0]||char,true)}<div><b>${esc(x.name)}</b><small>${esc(x.text.slice(0,160))}</small></div>${pageState(x.lastStatus||(!x.enabled?'paused':'queued'))}</div><p>${esc(x.enabled?'已启用':'已暂停')} · ${esc(x.when?.type==='every'?`每 ${x.when.minutes} 分钟`:(x.when?.time||'按计划运行'))}${x.lastRun?' · 上次 '+pageTime(x.lastRun):' · 尚未运行'}</p><div class="page-actions"><button class="mini" data-schedule-toggle="${esc(x.id)}">${x.enabled?'暂停':'启用'}</button>${x.thread?`<button class="mini" data-thread="${esc(x.thread)}">查看上次对话</button>`:''}</div></article>`).join(''):pageBlank('还没有定时任务。你可以新建一项，让角色按计划工作。');
+    } else if(kind==='network') {
+      const [teamsData,threads]=await Promise.all([pageRequest('/api/teams'),pageRequest('/api/threads')]);if(!page.isConnected)return;
+      const teams=teamsData.teams||[],groups=threads.filter(x=>x.members?.length>1&&!x.archived);
+      toolbar.insertAdjacentHTML('beforeend','<button class="mini" data-workbench="teams">打开 Agent Teams</button>');
+      body.innerHTML=(teams.map(t=>`<article class="page-card"><b>${esc(t.name)}</b><small>队长 ${esc(nm(t.lead))} · ${esc(t.status)} · ${t.tasks?.length||0} 项任务</small><div class="page-actions">${t.members.map(m=>`<button class="mini" data-agent="${esc(m.id)}">${esc(nm(m.id))} · ${esc(m.state)}</button>`).join('')}<button class="mini" data-workbench="teams">查看分工</button></div></article>`).join('')+groups.map(t=>`<article class="page-card"><b>${esc(t.title)}</b><small>群聊 · ${esc(t.members.map(nm).join('、'))}</small><div class="page-actions"><button class="mini" data-thread="${esc(t.id)}">打开群聊</button></div></article>`).join(''))||pageBlank('目前没有 Agent Teams 或群聊。创建团队后，这里会显示真实成员与任务关系。');
+    }
+  } catch(error) { if(page.isConnected)body.innerHTML=pageBlank('读取失败：'+error.message); }
+}
 
 function pick(c) {
   group = null; setTimeout(paintMentions);
@@ -1637,12 +1756,21 @@ async function send() {
   loadThreads(); loadMem();
 }
 
+let memoryItems = [], memoryEditId = null;
+function editMemory(item = null) {
+  memoryEditId = item?.id ?? null;
+  $('#mem-content').value = item?.content ?? '';
+  $('#mem-tags').value = item?.tags ?? '';
+  $('#mem-form').hidden = false;
+  $('#mem-content').focus();
+}
 async function loadMem() {
   const q = $('#q').value.trim();
   const { memories, skills } = await (await fetch('/api/memory' + (q ? '?q=' + encodeURIComponent(q) : ''))).json();
+  memoryItems = memories;
   $('#memlist').innerHTML =
     `<div class="sec" style="padding:4px 0 6px">事实 · ${memories.length}</div>` +
-    (memories.map((m) => `<div class="m"><button class="x" data-id="${m.id}" title="让它忘掉">×</button>${esc(m.content)}<small>${esc(m.tags)} · ${m.created.slice(0, 10)}</small></div>`).join('') || '<div class="meta">空的。跟谁说一句「记住…」试试</div>') +
+    (memories.map((m) => `<div class="m"><button class="edit" data-mem-edit="${m.id}" title="编辑记忆">✎</button><button class="x" data-id="${m.id}" title="删除记忆">×</button>${esc(m.content)}<small>${esc(m.tags)} · ${m.created.slice(0, 10)}</small></div>`).join('') || '<div class="meta">目前没有记忆。你可以在上方添加一条。</div>') +
     `<div class="sec" style="padding:14px 0 6px">技能 · ${skills.length}</div>` +
     (skills.map((s) => `<div class="m"><b>${esc(s.name)}</b><small>${esc(s.description)}</small></div>`).join('') || '<div class="meta">做完会重复的活，它会自己写下来</div>');
 }
@@ -1683,7 +1811,19 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
   if (!dir && META.settings.defaultDir) setDir(META.settings.defaultDir);
   $('#new').onclick = () => newChat(char, dir || META.home);
   $('#q').oninput = loadMem;
-  $('#memlist').onclick = async (e) => { const id = e.target.dataset?.id; if (!id) return; await fetch('/api/forget', { method: 'POST', body: JSON.stringify({ id }) }); loadMem(); };
+  $('#memadd').onclick = () => editMemory();
+  $('#mem-cancel').onclick = () => { $('#mem-form').hidden = true; memoryEditId = null; };
+  $('#mem-form').onsubmit = async e => {
+    e.preventDefault(); const content=$('#mem-content').value.trim(), tags=$('#mem-tags').value.trim();
+    const submit=$('#mem-form button[type="submit"]'); submit.disabled=true;
+    try { const response=await fetch('/api/memory',{method:'POST',body:JSON.stringify({id:memoryEditId,content,tags})});if(!response.ok)throw Error((await response.json()).error||'保存失败');$('#mem-form').hidden=true;memoryEditId=null;await loadMem(); }
+    catch(error){alert(error.message);}finally{submit.disabled=false;}
+  };
+  $('#memlist').onclick = async e => {
+    const edit=e.target.closest('[data-mem-edit]')?.dataset.memEdit;if(edit){const item=memoryItems.find(x=>x.id===Number(edit));if(item)editMemory(item);return;}
+    const id=e.target.closest('[data-id]')?.dataset.id;if(!id||!confirm('确定删除这条记忆？此操作无法撤销。'))return;
+    await fetch('/api/forget',{method:'POST',body:JSON.stringify({id})});await loadMem();
+  };
   // Plan limits with reset times (Orca-style usage), refreshed every minute.
   const resetIn=t=>{if(!t)return'';const m=Math.max(0,(t-Date.now())/60000);return m<60?Math.round(m)+' 分钟后重置':m<1440?Math.round(m/60)+' 小时后重置':Math.round(m/1440)+' 天后重置';};
   const meter=(l,w)=>w?`<div class="meter" title="${resetIn(w.resetsAt)}"><span>${l}</span><i><b style="width:${Math.min(100,w.usedPercent)}%" class="${w.usedPercent>=80?'hot':''}"></b></i><em>${Math.round(w.usedPercent)}%</em></div>`:'';

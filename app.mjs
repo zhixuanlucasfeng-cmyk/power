@@ -54,7 +54,7 @@ const avatarFile = (k) => readdirSync(AVATARS).find((f) => f.startsWith(k + '.')
 const avatarOf = (c) => { const a = packChars()[c]?.avatar; return avatarFile(c) ?? (a && avatarFile(a)); };
 if (!existsSync(join(HOME, 'CLAUDE.md'))) writeFileSync(join(HOME, 'CLAUDE.md'), readFileSync(join(DIR, 'persona.md')));
 // Re-resolved per call so changing the Obsidian vault in Settings takes effect at once.
-const mem = { recall: (...a) => openMemory(memoryDir(HOME), SKILLS).recall(...a), search: (...a) => openMemory(memoryDir(HOME), SKILLS).search(...a), recent: (...a) => openMemory(memoryDir(HOME), SKILLS).recent(...a), forget: (...a) => openMemory(memoryDir(HOME), SKILLS).forget(...a) };
+const mem = { recall: (...a) => openMemory(memoryDir(HOME), SKILLS).recall(...a), search: (...a) => openMemory(memoryDir(HOME), SKILLS).search(...a), recent: (...a) => openMemory(memoryDir(HOME), SKILLS).recent(...a), save: (...a) => openMemory(memoryDir(HOME), SKILLS).save(...a), update: (...a) => openMemory(memoryDir(HOME), SKILLS).update(...a), forget: (...a) => openMemory(memoryDir(HOME), SKILLS).forget(...a) };
 
 const MODELS = {
   'claude-haiku-5-5': 'Haiku 5.5',
@@ -1131,6 +1131,13 @@ createServer(async (req, res) => {
     }
     if (p === '/api/stop' && req.method === 'POST') { const { thread } = await readBody(req); running.get(thread)?.kill('SIGINT'); return json(res, 200, {}); }
     if (p === '/api/memory') {
+      if (req.method === 'POST') {
+        const data = await readBody(req), content = String(data.content ?? '').trim(), tags = String(data.tags ?? '').trim();
+        if (!content || content.length > 10000 || !/^[\p{L}\p{N}_\-\s]{0,200}$/u.test(tags)) throw new ChatError(400, '记忆内容或标签无效');
+        const id = data.id == null ? mem.save(content, tags) : Number(data.id);
+        if (data.id != null && (!Number.isSafeInteger(id) || id < 1 || !mem.update(id, content, tags))) throw new ChatError(404, '找不到这条记忆');
+        return json(res, 200, { id });
+      }
       const q = url.searchParams.get('q');
       return json(res, 200, { memories: q ? mem.search(q, 50) : mem.recent(50), skills: listSkills() });
     }

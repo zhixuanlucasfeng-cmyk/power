@@ -28,6 +28,19 @@ test('facts are Markdown notes; hand-written notes are found too', () => {
   assert.equal(mem.recent(10).length, 3);
 });
 
+test('editing a memory keeps its id and creation time without changing another note', () => {
+  const id = mem.save('旧的项目名称', 'project');
+  const other = mem.save('另一条独立记忆', 'private');
+  const created = mem.recent(10).find(x => x.id === id).created;
+  assert.equal(mem.update(id, '新的项目名称', 'project current'), true);
+  assert.equal(mem.update(99999, '不存在'), false);
+  const edited = mem.recent(10).find(x => x.id === id);
+  assert.equal(edited.content, '新的项目名称');
+  assert.equal(edited.tags, 'project current');
+  assert.equal(edited.created, created);
+  assert.equal(mem.recent(10).find(x => x.id === other).content, '另一条独立记忆');
+});
+
 test('skills: write, overwrite own, refuse foreign and bad names', () => {
   const f = mem.saveSkill('deploy-render', 'Deploy: to Render\nsafely', '1. push');
   assert.match(readFileSync(f, 'utf8'), /description: "Deploy: to Render safely"/);

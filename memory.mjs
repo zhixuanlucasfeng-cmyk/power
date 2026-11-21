@@ -1,5 +1,5 @@
 // Hermes-style memory: one Markdown note per fact (an Obsidian folder works as-is) + self-written skills.
-import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, unlinkSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const MARK = 'power-memory'; // only skills carrying this author may be overwritten
@@ -77,6 +77,15 @@ export function openMemory(dir, skillsDir) {
     return true;
   }
 
+  function update(id, content, tags = '') {
+    const m = all().find((x) => x.id === id);
+    if (!m) return false;
+    const file = join(dir, m.file), tmp = file + '.tmp';
+    writeFileSync(tmp, `---\nid: ${id}\ntags: [${tags.split(/\s+/).filter(Boolean).join(', ')}]\ncreated: ${m.created}\n---\n\n${content.trim()}\n`);
+    renameSync(tmp, file);
+    return true;
+  }
+
   function saveSkill(name, description, body) {
     if (!NAME_RE.test(name)) throw new Error(`skill name must match ${NAME_RE}`);
     const file = join(skillsDir, name, 'SKILL.md');
@@ -89,5 +98,5 @@ export function openMemory(dir, skillsDir) {
     return file;
   }
 
-  return { save, search, recall, recent, forget, saveSkill, close: () => {} };
+  return { save, update, search, recall, recent, forget, saveSkill, close: () => {} };
 }
