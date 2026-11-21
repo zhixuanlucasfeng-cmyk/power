@@ -693,6 +693,20 @@ try { document.documentElement.classList.toggle('ws', localStorage.getItem('powe
   #memlist .m { padding-right:65px; }
   #memlist .m .edit { position:absolute; top:5px; right:28px; border:0; background:none; color:var(--dim); padding:2px 5px; }
   @media(max-width:720px) { #grok-page .page-columns { grid-template-columns:1fr; } #grok-page .page-card { padding:12px; } #chat:has(#grok-page) { padding:18px 14px 32px; } }
+  body.room-create #composer { display:none; }
+  body.room-chat #attach, body.room-chat #mic, body.room-chat #dir, body.room-chat #files { display:none; }
+  .room-create-panel { max-width:760px; margin:auto; }
+  .room-create-panel h1 { margin:0 0 8px; }
+  .room-create-panel input[type=text] { width:100%; padding:12px; margin:12px 0; color:var(--text); background:var(--ink2); border:1px solid var(--line); }
+  .room-people { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:8px; margin:16px 0; }
+  .room-person { display:flex; align-items:center; gap:8px; padding:10px; border:1px solid var(--line); background:var(--ink2); cursor:pointer; }
+  .room-person input { margin:0; }
+  .room-person small { color:var(--dim); }
+  .room-create-panel button { margin-top:12px; }
+  .room-error { color:#ff9a8e; }
+  .room-status { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:10px 0 18px; }
+  .room-status button { font-size:12px; }
+  .room-empty { color:var(--dim); padding:48px 0; text-align:center; }
 </style>
 <link rel="stylesheet" href="/user-theme.css">
 </head>
@@ -734,7 +748,7 @@ try { document.documentElement.classList.toggle('ws', localStorage.getItem('powe
         <option value="high">思考 · 高</option><option value="xhigh">思考 · 很高</option><option value="max">思考 · 最大</option>
       </select>
       <button id="browsert" title="打开右侧浏览器">🌐 浏览器</button>
-      <button id="groupst" title="查看我的群聊" onclick="openGroup('/group')">💬 群聊</button>
+      <button id="groupst" title="查看我的群聊" onclick="showGroupList()">💬 群聊</button>
       <button id="memt" title="打开 / 收起记忆本">🧠 记忆本</button>
       <button id="pactt" title="恶魔契约：Contract 工具网关">📜 契约</button>
     </div>
@@ -1039,7 +1053,7 @@ async function paintDashboard() {
   $('#dash-activity').innerHTML = recent.map(t => `<button class="dash-event" data-open-thread="${esc(t.id)}">${portrait(t.char || t.members?.[0], t.running?'running':t.unread?'unread':'')}<span><b>${esc(t.title)}</b><small>${esc(t.running?'正在执行':t.unread?'待查看':'最近对话')} · ${esc(new Date(t.updated).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}))}</small></span><em>↗</em></button>`).join('') + scheduleRows || `<div class="dash-empty">还没有活动记录。</div>`;
 }
 
-function showDashboard() { chatView++; cur = null; group = null; setBusy(false); hero(); renderTree(); }
+function showDashboard() { chatView++; leaveRoom(); cur = null; group = null; setBusy(false); hero(); renderTree(); }
 
 const pageNames = {tasks:['任务','查看实际执行状态与步骤','TASKS'],activity:['动态','来自真实对话与定时任务的活动','ACTIVITY'],library:['文件库','Power 已保存的成果文件','LIBRARY'],skills:['技能','已保存的可复用能力','SKILLS'],routines:['定时任务','查看和管理自动运行的工作','ROUTINES'],network:['协作网络','查看现有团队与成员分工','AGENT NETWORK']};
 const pageStates = {queued:'排队中',running:'执行中',checking:'验证中',delivering:'交付中',waiting_user:'等待你',blocked:'受阻',interrupted:'已中断',needs_review:'待复核',completed:'已完成',answered:'已回复',failed:'失败',cancelled:'已取消',skipped:'已跳过',paused:'已暂停'};
@@ -1049,7 +1063,7 @@ const pageBlank = text => `<div class="empty-page">${esc(text)}</div>`;
 const pageRequest = path => fetch(path).then(async response => { if(!response.ok) throw Error((await response.json()).error || '读取失败'); return response.json(); });
 async function showWorkspacePage(kind) {
   const meta = pageNames[kind]; if(!meta) return;
-  chatView++; cur=null; group=null; setBusy(false); turn=null; renderTree(); $('#chat').onclick=$('#chat').onchange=null;
+  chatView++; leaveRoom(); cur=null; group=null; setBusy(false); turn=null; renderTree(); $('#chat').onclick=$('#chat').onchange=null;
   document.querySelectorAll('#csm-nav [data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav===kind));
   $('#hb').outerHTML = `<span id="hb" class="badge" style="--k:#a8824f">${esc(meta[0].slice(0,1))}</span>`;
   $('#hn').textContent=meta[0]; $('#hr').textContent=meta[1];
@@ -1110,6 +1124,7 @@ async function showWorkspacePage(kind) {
 }
 
 function pick(c) {
+  leaveRoom();
   group = null; setTimeout(paintMentions);
   char = c; localStorage.setItem('char', c);
   $('#agent-switch').innerHTML=visible().map(([id])=>`<option value="${esc(id)}">${esc(nm(id))}</option>`).join('');
@@ -1172,7 +1187,7 @@ function renderTree() {
   const pinRow = (t) => t.members?.length > 1 ? groupRow(t)
     : `<div class="ch ${t.id === cur ? 'on' : ''}" data-act="thread" data-id="${t.id}" style="--k:${look(t.char).k}">${badge(t.char, true)}<div class="who2"><b>${t.running ? '<span class="dot"></span>' : ''}📌 ${esc(t.title)}</b><small><span class="gtag">${esc(nm(t.char))}</span> ${esc(base(t.dir ?? '~'))}</small></div>${dotU(t.unread)}</div>`;
   const head = `<div class="sec">聊天 <span><button class="mini" data-act="newgroup" title="新群聊">＋ 群聊</button> <button class="mini" data-act="rescan" title="重新扫描本机 Agent">↻</button></span></div>`;
-  const roomRows = GROUP_ROOMS.map((r) => `<div class="ch grp" data-act="powergroup" data-id="${esc(r.id)}"><span class="badge sm" style="--k:var(--pink)">群</span><div class="who2"><b>${r.unread?'● ':''}${esc(r.title)}</b><small><span class="gtag">群聊</span> ${r.members.length} 人 · ${esc(r.members.map(nm).join('、'))}</small></div></div>`).join('');
+  const roomRows = GROUP_ROOMS.map((r) => `<div class="ch grp ${r.id===activeRoomId?'on':''}" data-act="powergroup" data-id="${esc(r.id)}"><span class="badge sm" style="--k:var(--pink)">群</span><div class="who2"><b>${r.unread?'● ':''}${esc(r.title)}</b><small><span class="gtag">群聊</span> ${r.members.length} 人 · ${esc(r.members.map(nm).join('、'))}</small></div></div>`).join('');
   $('#tree').innerHTML = (pinned.length ? `<div class="sec">置顶</div>` + pinned.map(pinRow).join('') : '') + head + roomRows + items.map((it) => {
     if (it.kind === 'group') return groupRow(it.t);
     const { k, x } = it, isOpen = open_.has(k);
@@ -1315,7 +1330,7 @@ async function saveSetting(patch) {
 }
 const pathOf = (k) => { const x = META.chars[k]; return x.engine === 'custom' ? x.bin : META.agents.find((a) => a.engine === x.engine && (!a.model || a.model === x.model))?.path ?? ''; };
 function settingsPage() {
-  cur = null; group = null; setBusy(false); turn = null; renderTree();
+  leaveRoom(); cur = null; group = null; setBusy(false); turn = null; renderTree();
   $('#hb').outerHTML = '<span id="hb" class="badge" style="--k:#8f9bb3">⚙</span>'; $('#hn').textContent = '设置'; $('#hr').textContent = `Power v${META.version}`;
   $('#model').hidden = $('#effort').hidden = true;
   const st = META.settings, byGroup = {};
@@ -1533,6 +1548,7 @@ function settingsPage() {
 
 const gsel = new Set();
 function groupPicker() {
+  leaveRoom();
   gsel.clear(); // every new group starts empty
   cur = null; group = null; setBusy(false); turn = null; renderTree(); $('#chat').onchange = null;
   $('#hb').outerHTML = '<span id="hb" class="badge" style="--k:var(--pink)">群</span>'; $('#hn').textContent = '新群聊'; $('#hr').textContent = '选成员'; $('#model').hidden = $('#effort').hidden = true;
@@ -1546,6 +1562,7 @@ function groupPicker() {
   paint();
 }
 function startGroup(members, rounds, mode = 'auto') {
+  leaveRoom();
   group = { members, rounds, mode }; groupHeader(members);
   $('#chat').innerHTML = `<div class="hero"><div class="cards">${members.map((m, i) => `<div class="card on" style="--k:${look(m).k}">${badge(m)}<b>${esc(nm(m))}</b><small>${mode === 'auto' ? '待命' : i === 0 ? '负责总结' : '参与讨论'}</small></div>`).join('')}</div><p>${mode === 'auto' ? '说出你的问题，会自动挑最合适的人回答。' : '说出你的问题，它们会一起想。'}</p></div>`;
   $('#input').focus();
@@ -1608,29 +1625,101 @@ $('#tree').onclick = async (e) => {
     if (e.detail >= 2) renameThread(el.dataset.id);
     else open(el.dataset.id);
   }
-  else if (act === 'powergroup') openGroup('/group?room='+encodeURIComponent(el.dataset.id));
-  else if (act === 'newgroup') openGroup('/group?create=1');
+  else if (act === 'powergroup') openRoom(el.dataset.id);
+  else if (act === 'newgroup') createRoomView();
   else if (act === 'rescan') { el.textContent = '扫描中…'; META = await (await fetch('/api/meta?rescan=1')).json(); await loadThreads(); }
 };
 
-function openGroup(path) {
-  const target=new URL(path,location.origin);
-  if(target.origin!==location.origin||target.pathname!=='/group')return;
-  let pane=$('#group-pane');
-  if(!pane){
-    pane=document.createElement('section');pane.id='group-pane';pane.style.cssText='position:fixed;inset:0;z-index:100000;background:#19191b;display:flex;flex-direction:column';
-    const bar=document.createElement('div');bar.style.cssText='display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid #414144';
-    const title=document.createElement('strong');title.textContent='Power 群聊';
-    const close=document.createElement('button');close.textContent='关闭群聊';close.onclick=()=>{pane.remove();void loadThreads();};
-    const frame=document.createElement('iframe');frame.title='Power 群聊';frame.style.cssText='border:0;width:100%;flex:1;min-height:0';
-    bar.append(title,close);pane.append(bar,frame);document.body.append(pane);
-  }
-  pane.querySelector('iframe').src=target.pathname+target.search;
+let activeRoomId = null, roomRenderKey = '', roomPending = null;
+function leaveRoom() {
+  activeRoomId = null; roomRenderKey = ''; roomPending = null;
+  document.body.classList.remove('room-chat', 'room-create');
+  $('#mchips').innerHTML = ''; $('#send').disabled = false;
 }
-window.addEventListener('message',e=>{if(e.origin!==location.origin)return;if(e.data?.type==='power-group-close'){$('#group-pane')?.remove();void loadThreads();}else if(e.data?.type==='power-group-updated')void loadThreads();});
+async function roomAction(action, values = {}) {
+  const response = await fetch('/api/group/action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action, ...values})});
+  const data = await response.json(); if (!response.ok) throw Error(data.error || '群聊请求失败'); return data;
+}
+async function showGroupList() {
+  if (!GROUP_ROOMS.length) {
+    try { GROUP_ROOMS = (await (await fetch('/api/group/state')).json()).rooms || []; }
+    catch (error) { $('#hint').textContent = '群聊连接失败：' + error.message; return; }
+  }
+  const id = localStorage.getItem('powerRoomId');
+  const room = GROUP_ROOMS.find(r => r.id === id) || GROUP_ROOMS[0];
+  if (room) void openRoom(room.id); else void createRoomView();
+}
+async function createRoomView() {
+  const view = ++chatView; leaveRoom(); cur = null; group = null; setBusy(false);
+  document.body.classList.add('room-create'); renderTree();
+  $('#hb').outerHTML = '<span id="hb" class="badge" style="--k:var(--pink)">群</span>';
+  $('#hn').textContent = '新群聊'; $('#hr').textContent = '选择成员';
+  $('#model').hidden = $('#effort').hidden = true;
+  $('#chat').innerHTML = '<div class="room-create-panel">正在加载角色…</div>';
+  try {
+    const state = await (await fetch('/api/group/state')).json();
+    if (view !== chatView) return;
+    const people = state.characters.filter(c => c.supported && !c.id.startsWith('x-'));
+    $('#chat').innerHTML = `<form class="room-create-panel" id="room-form"><h1>新群聊</h1><p class="dim">选好员工后，直接在聊天框 @ 想对话的人。</p><input name="title" type="text" maxlength="80" placeholder="给群聊起个名字" aria-label="群聊名称" required><div class="room-people">${people.map(c => `<label class="room-person"><input type="checkbox" name="member" value="${esc(c.id)}"><span>${badge(c.id,true)} ${esc(c.zh||c.name)}<br><small>${esc(c.role||'员工')}</small></span></label>`).join('')}</div><label>参与方式 <select name="mode"><option value="auto">自动选择最多三人回复</option><option value="all">按顺序由前三人回复</option></select></label><p class="room-error" role="alert"></p><button type="submit">创建群聊</button></form>`;
+    $('#room-form').onsubmit = async e => {
+      e.preventDefault(); const form = e.currentTarget, button = form.querySelector('button[type=submit]');
+      const members = [...form.querySelectorAll('input[name=member]:checked')].map(x => x.value);
+      if (!members.length) { form.querySelector('.room-error').textContent = '至少选一位员工'; return; }
+      button.disabled = true;
+      try { const room = await roomAction('room_create', {title:form.elements.title.value.trim(), members, mode:form.elements.mode.value}); await loadThreads(); await openRoom(room.id); }
+      catch (error) { form.querySelector('.room-error').textContent = error.message; button.disabled = false; }
+    };
+  } catch (error) { if (view === chatView) $('#chat').innerHTML = `<p class="room-error">${esc(error.message)}</p>`; }
+}
+async function openRoom(id) {
+  const view = ++chatView; leaveRoom(); activeRoomId = id; cur = null; group = null; setBusy(false);
+  localStorage.setItem('powerRoomId', id); document.body.classList.add('room-chat');
+  $('#chat').innerHTML = '<p class="room-empty">正在打开群聊…</p>'; $('#input').value = ''; grow(); renderTree();
+  $('#chat').onclick = e => { if (e.target.closest('[data-room-resume]')) void roomAction('resume',{roomId:id}).then(() => refreshRoom(view)).catch(error => { $('#hint').textContent = error.message; }); };
+  await refreshRoom(view); void roomAction('read',{roomId:id}).then(() => refreshRoom(view)).catch(() => {}); $('#input').focus();
+}
+function renderRoom(room) {
+  const members = room.members, job = room.job;
+  $('#hb').outerHTML = `<span id="hb" class="stack big">${members.slice(0,4).map(m => badge(m,true)).join('')}</span>`;
+  $('#hn').textContent = room.title; $('#hr').textContent = members.map(nm).join('、');
+  $('#model').hidden = $('#effort').hidden = true;
+  $('#mchips').innerHTML = members.map(m => `<span class="mchip" data-mention="${esc(m)}" style="--k:${look(m).k}">@${esc(nm(m))}</span>`).join('');
+  const running = ['queued','routing','running'].includes(job?.status);
+  setBusy(running); $('#send').disabled = job?.status === 'interrupted';
+  const key = JSON.stringify([room.id,room.messages,job]); if (roomRenderKey === key) return; roomRenderKey = key;
+  const chat = $('#chat'), atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 100;
+  const state = {queued:'排队中',routing:'选择参与角色',running:'正在回复',completed:'本轮已回复',failed:'回复失败',cancelled:'已停止',interrupted:'已中断'}[job?.status] || '';
+  chat.innerHTML = room.messages.map(m => m.kind === 'user'
+    ? `<div class="urow"><div class="user">${esc(m.text.replace(/^我:\s*/,''))}</div>${badge('me',true)}</div>`
+    : m.kind === 'assistant'
+      ? `<div class="row" style="--k:${look(m.char).k}">${badge(m.char,true)}<div class="body"><div class="name"><b>${esc(nm(m.char))}</b></div><div class="text">${md(m.text)}</div></div></div>`
+      : `<div class="meta">${esc(m.text)}</div>`).join('') || '<p class="room-empty">给群里的员工发第一条消息。可以先点下面的 @成员。</p>';
+  if (job) chat.insertAdjacentHTML('beforeend', `<div class="room-status meta" role="status">${esc(state)}${job.activeChar?' · '+esc(nm(job.activeChar)):''}${job.error?' · '+esc(job.error):''}${['failed','cancelled','interrupted'].includes(job.status)?'<button type="button" data-room-resume>继续未完成部分</button>':''}</div>`);
+  if (atBottom) chat.scrollTop = chat.scrollHeight;
+}
+async function refreshRoom(view = chatView) {
+  if (!activeRoomId || view !== chatView) return;
+  try {
+    const response = await fetch('/api/group/state'); if (!response.ok) throw Error('群聊连接中断');
+    const state = await response.json(); if (view !== chatView || !activeRoomId) return;
+    GROUP_ROOMS = state.rooms; const room = state.rooms.find(r => r.id === activeRoomId);
+    if (!room) throw Error('这个群聊已不存在'); renderRoom(room); renderTree();
+  } catch (error) { if (view === chatView) $('#hint').textContent = error.message; }
+}
+async function sendRoom() {
+  const id = activeRoomId; if (!id) return;
+  if (busy) { try { await roomAction('stop',{roomId:id}); await refreshRoom(); } catch (error) { $('#hint').textContent = error.message; } return; }
+  const text = $('#input').value.trim(); if (!text) return;
+  if (!roomPending || roomPending.text !== text || roomPending.roomId !== id) roomPending = {roomId:id,text,requestId:crypto.randomUUID()};
+  $('#send').disabled = true;
+  try { await roomAction('send',{...roomPending,text:'我: '+text}); roomPending = null; $('#input').value = ''; grow(); await refreshRoom(); }
+  catch (error) { $('#hint').textContent = error.message; $('#send').disabled = false; }
+}
+setInterval(() => { if (activeRoomId && !document.hidden) void refreshRoom(); }, 2500);
 
 async function open(id, markRead = true) {
   const view = ++chatView;
+  leaveRoom();
   cur = id; setBusy(false); $('#chat').onclick = $('#chat').onchange = null;
   const t = await (await fetch('/api/thread/' + id)).json();
   if (cur !== id || chatView !== view) return;
@@ -1741,6 +1830,7 @@ async function pollQuestions() {
   } catch {}
 }
 async function send() {
+  if (activeRoomId) return sendRoom();
   if(cur&&$('#input').value.trim()&&typeof window!=='undefined'&&window.powerTeamThread?.id===cur){
     const info=window.powerTeamThread.info;
     if(info){
