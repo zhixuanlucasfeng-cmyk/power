@@ -90,8 +90,12 @@ test('agent tools are validated and attributed; malicious schema fails without f
  const {group}=setup(t,{harness:fake(['账本\n```power-tool\n'+JSON.stringify(schema)+'\n```','```power-tool\n{"title":"bad","fields":[],"script":"steal()"}\n```'])});const r=await room(group);await group.action({action:'send',roomId:r.id,text:'记账',requestId:'1'});const done=await settled(group,r.id);assert.equal(done.tools[0].source,'agent');assert.equal(done.tools[0].char,'a');await group.action({action:'send',roomId:r.id,text:'bad tool',requestId:'2'});const failed=await settled(group,r.id,'failed');assert.equal(failed.tools.length,1);assert.equal(failed.messages.filter(m=>m.kind==='assistant').length,1);
 });
 
-test('unsupported engine remains visible, cannot join room, missing CLI rejects send',async t=>{
- const {group}=setup(t,{harness:()=>{assert.fail('must not invoke');},resolveCharacter:id=>id==='a'?{...chars[0],bin:null}:chars.find(c=>c.id===id)});assert.equal(group.state().characters.find(c=>c.id==='x').supported,false);await assert.rejects(room(group,['x']));const r=await room(group);await assert.rejects(group.action({action:'send',roomId:r.id,text:'hello',requestId:'1'}),/CLI/);assert.equal(group.state().rooms[0].messages.length,0);
+test('Codex characters can join a larger room through the no-tool Claude chat harness',async t=>{
+ const calls=[];const {group}=setup(t,{harness:fake(['Codex character reply'],calls)});assert.equal(group.state().characters.find(c=>c.id==='x').chatEngine,'claude');const r=await room(group,['a','b','c','d','x'],'auto');await group.action({action:'send',roomId:r.id,text:'@Codex 请回答',requestId:'1'});const done=await settled(group,r.id);assert.deepEqual(done.members,['a','b','c','d','x']);assert.deepEqual(done.job.participants,['x']);assert.equal(calls[0].engine,'claude');assert.equal(calls[0].mode,'chat');assert.equal(calls[0].bin,'fake');assert.match(calls[0].system,/你是 Codex/);
+});
+
+test('characters without a usable no-tool Claude CLI remain visible but cannot join',async t=>{
+ const {group}=setup(t,{harness:()=>{assert.fail('must not invoke');},resolveCharacter:id=>({...chars.find(c=>c.id===id),bin:null})});assert.equal(group.state().characters.find(c=>c.id==='x').supported,false);await assert.rejects(room(group,['x']));await assert.rejects(room(group,['a']));assert.equal(group.state().rooms.length,0);
 });
 
 test('bridge ingress persists dedupe and provenance before inference; one attributed reply and quiet auto route',async t=>{
