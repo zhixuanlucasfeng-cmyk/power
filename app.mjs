@@ -306,7 +306,8 @@ function runTurn(t, c, { prompt, session, model, effort, ask, files, character, 
     hold({ kill: terminate });
     // Agents like Hermes print nothing until they finish: send a heartbeat so the UI shows who is working and for how
     // long, and stop a turn that runs past the limit so a group chat never waits forever.
-    const limitMs = (Number(loadSettings().turnTimeoutMin) || 10) * 60000;
+    const configuredMin = Number(loadSettings().turnTimeoutMin) || 10;
+    const limitMs = (t.teamInfo ? Math.max(45, configuredMin) : configuredMin) * 60000;
     let lastOut = Date.now(), timedOut = false;
     const beat = setInterval(() => {
       const ms = Date.now() - started;
