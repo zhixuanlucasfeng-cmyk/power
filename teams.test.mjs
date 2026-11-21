@@ -34,3 +34,10 @@ test('idle continuous team resumes its queued CEO review after restart',t=>{
  const {store,opts}=fixture(t);const team=store.create({name:'Portfolio',goal:'Delegate',dir:opts.home,lead:'lead',members:['a'],continuous:true});store.close();
  const next=mod.createTeams(opts);t.after(()=>next.close());assert.equal(next.get(team.id).status,'paused');next.resumeSafe();assert.equal(next.get(team.id).status,'active');assert.equal(next.get(team.id).messages[0].status,'queued');
 });
+test('team status distinguishes queued jobs from work actually running',async t=>{
+ const {store,team,rows}=fixture(t);const task=store.action(team.id,'lead',{action:'add',title:'A',prompt:'work',assignee:'a'});await store.tick();
+ assert.equal(store.get(team.id).tasks.find(x=>x.id===task.id).status,'queued');
+ assert.equal(store.get(team.id).members.find(x=>x.id==='a').state,'queued');
+ rows.find(x=>x.team.taskId===task.id).status='running';
+ assert.equal(store.get(team.id).tasks.find(x=>x.id===task.id).status,'running');
+});
