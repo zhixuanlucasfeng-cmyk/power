@@ -31,6 +31,20 @@ test('observer errors cannot turn successful tasks into failures',async t=>{
  const home=temp(t);const jobs=createJobs({home,stop:()=>{},onUpdate:()=>{throw Error('UI unavailable');},run:async()=>({text:'ok'})});
  await jobs.start({dir:home,isolate:false,tasks:[{prompt:'test'}]});await tick();assert.equal(jobs.list()[0].status,'completed');
 });
+test('checkpoint progress persists without repeating job transition notifications',async t=>{
+ const home=temp(t),updates=[];
+ const jobs=createJobs({home,onUpdate:j=>updates.push(j.status),run:async(j,onThread,checkpoint)=>{
+  onThread('thread');
+  checkpoint({text:'first'});
+  checkpoint({text:'latest'});
+  return {text:'done'};
+ }});
+ await jobs.start({dir:home,isolate:false,tasks:[{prompt:'test'}]});
+ await jobs.wait();
+ const saved=JSON.parse(readFileSync(join(home,'jobs.json'),'utf8'))[0];
+ assert.equal(saved.checkpoint.text,'latest');
+ assert.deepEqual(updates,['queued','starting','running','running','completed']);
+});
 test('recovery refuses a still-live original process before queuing another attempt',async t=>{
  const home=temp(t);writeFileSync(join(home,'jobs.json'),JSON.stringify([{id:'task',status:'running',dir:home}]));let alive=true;
  const jobs=createJobs({home,run:async()=>({text:'done'}),beforeResume:()=>{if(alive)throw Error('旧执行进程仍在运行');}});

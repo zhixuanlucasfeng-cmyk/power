@@ -26,7 +26,8 @@ export function createJobs({ home, run, stop = () => {}, recover = () => null, b
     job.seq=(job.seq||0)+1;
     // Keep transition history in the same atomic snapshot as the task state.
     if(patch.status)job.history=[...(job.history||[]),{seq:job.seq,at,status:patch.status,attempt:patch.attempt||job.attempt||1}].slice(-200);
-    Object.assign(job,patch,{updated:at});save();publish(job);
+    Object.assign(job,patch,{updated:at});save();
+    if (!patch.checkpoint) publish(job);
   };
   const find=(id,parent)=>{const j=jobs.find(x=>x.id===id&&(!parent||x.parent===parent));if(!j)throw Error('找不到任务');return j;};
   save();

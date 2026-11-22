@@ -862,7 +862,7 @@ function contractStatus(state, steps) {
 }
 function paintDossiers() {
   if (!META) return;
-  $('#dossier-list').innerHTML = visible().map(([k,c])=>`<button class="card ${k===char?'on':''}" data-c="${esc(k)}" style="--k:${look(k).k}">${badge(k)}<b>${esc(nm(k))}</b><small>${esc(c.engine)} · ${esc(modelName(c.model))}</small><span class="dossier-role">${esc(c.group)} / ${esc(c.role)} · 点击继续对话</span></button>`).join('');
+  $('#dossier-list').innerHTML = visible().map(([k,c])=>`<button class="card ${k===char?'on':''}" data-c="${esc(k)}" style="--k:${look(k).k}">${badge(k)}<b>${esc(nm(k))}</b><small>${esc(c.engine)} · ${esc(modelLabel(k))}</small><span class="dossier-role">${esc(c.group)} / ${esc(c.role)} · 点击继续对话</span></button>`).join('');
 }
 $('#theme-toggle').onclick=()=>setSkin({theme:skin.theme==='chainsaw'?'clean':'chainsaw'});
 function sendLabel() { return busy ? '停' : skin.theme === 'chainsaw' ? '电锯启动' : skin.theme === 'clean' ? '发送' : 'BOOM'; }
@@ -908,7 +908,8 @@ function toolLabel(name, input) {
 let turn = null; const tools = {};
 function newTurn(c, model, final) {
   const r = document.createElement('div'); r.className = 'row'; r.style.setProperty('--k', look(c).k);
-  r.innerHTML = `${badge(c, true)}<div class="body"><div class="name"><b>${esc(nm(c))}</b><span class="model">${esc(META.chars[c]?.engine === 'claude' ? modelName(model ?? '') : (menuOf(c)?.find((o) => o.id === model)?.label ?? META.chars[c]?.model ?? model ?? ''))}</span>${final ? '<span class="model final">总结</span>' : ''}</div></div>`;
+  const used = model == null ? '' : labelForModel(c, model);
+  r.innerHTML = `${badge(c, true)}<div class="body"><div class="name"><b>${esc(nm(c))}</b>${used ? `<span class="model" title="本轮回复使用的模型">本轮 · ${esc(used)}</span>` : ''}${final ? '<span class="model final">总结</span>' : ''}</div></div>`;
   $('#chat').append(r); turn = r.querySelector('.body');
 }
 function render(e, scroll = true) {
@@ -1017,7 +1018,7 @@ function hero() {
     <div class="dash-metrics" id="dash-metrics" aria-label="团队状态"></div>
     <div class="dash-grid"><section class="dash-panel"><div class="dash-panel-head"><div><small>01 / LIVE WORK</small><h2>正在推进</h2></div><button id="bot-weapons" class="mini">召集武器人</button></div><div id="dash-work"></div></section><section class="dash-panel"><div class="dash-panel-head"><div><small>02 / ACTIVITY</small><h2>最近活动</h2></div></div><div id="dash-activity"></div></section></div>
     <section class="dash-roster"><div class="dash-panel-head"><div><small>03 / CREW</small><h2>所有角色</h2></div><span class="dash-muted">点击头像进入聊天</span></div><div class="cards">` +
-    visible().filter(([k]) => !k.startsWith('x-')).map(([k, c]) => `<button class="card ${k === char ? 'on' : ''}" data-c="${k}" style="--k:${look(k).k}">${badge(k)}<b>${esc(nm(k))}</b><small>${esc(c.role)}</small></button>`).join('') +
+    visible().filter(([k]) => !k.startsWith('x-')).map(([k, c]) => `<button class="card ${k === char ? 'on' : ''}" data-c="${k}" style="--k:${look(k).k}">${badge(k)}<b>${esc(nm(k))}</b><small>${esc(c.role)} · <span data-card-model>${esc(modelLabel(k))}</span></small></button>`).join('') +
     `</div></section></div>`;
   $('#bot-routines').onclick = () => { settingsPage(); document.querySelector('#scheds')?.scrollIntoView({ behavior: 'smooth' }); };
   $('#bot-weapons').onclick = () => {
@@ -1056,6 +1057,23 @@ async function paintDashboard() {
 function showDashboard() { chatView++; leaveRoom(); cur = null; group = null; setBusy(false); hero(); renderTree(); }
 
 const pageNames = {tasks:['任务','查看实际执行状态与步骤','TASKS'],activity:['动态','来自真实对话与定时任务的活动','ACTIVITY'],library:['文件库','Power 已保存的成果文件','LIBRARY'],skills:['技能','已保存的可复用能力','SKILLS'],routines:['定时任务','查看和管理自动运行的工作','ROUTINES'],network:['协作网络','查看现有团队与成员分工','AGENT NETWORK']};
+function jobTiming(job) {
+  const duration = (start, end) => {
+    const s = Math.max(0, Math.floor((Date.parse(end) - Date.parse(start)) / 1000));
+    return s < 60 ? `${s} 秒` : `${Math.floor(s/60)} 分 ${s%60} 秒`;
+  };
+  if (job.retryAt > Date.now()) return '等待模型额度 · ' + pageTime(new Date(job.retryAt).toISOString()) + ' 重试';
+  const attempt = (job.history || []).filter(item => item.attempt === job.attempt);
+  const queued = attempt.find(item => item.status === 'queued')?.at || (job.attempt === 1 ? job.created : null);
+  const starting = attempt.find(item => item.status === 'starting')?.at;
+  const running = attempt.find(item => item.status === 'running')?.at;
+  const now = new Date().toISOString();
+  const times = [];
+  if (queued && (starting || job.status === 'queued')) times.push('排队 ' + duration(queued, starting || now));
+  if (starting && (running || job.status === 'starting')) times.push('准备 ' + duration(starting, running || now));
+  if (running) times.push('执行 ' + duration(running, job.status === 'running' ? now : job.updated));
+  return times.join(' · ');
+}
 const pageStates = {queued:'排队中',running:'执行中',checking:'验证中',delivering:'交付中',waiting_user:'等待你',blocked:'受阻',interrupted:'已中断',needs_review:'待复核',completed:'已完成',answered:'已回复',failed:'失败',cancelled:'已取消',skipped:'已跳过',paused:'已暂停'};
 const pageTime = value => value ? new Date(value).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}) : '时间未记录';
 const pageState = value => `<span class="state-tag ${esc(value || '')}">${esc(pageStates[value] || value || '未开始')}</span>`;
@@ -1088,7 +1106,7 @@ async function showWorkspacePage(kind) {
       const detailed=await Promise.all(threads.filter(x=>!x.archived).map(x=>pageRequest('/api/thread/'+encodeURIComponent(x.id)).catch(()=>null)));
       if(!page.isConnected)return;
       const rows=[...detailed.filter(x=>x?.task).map(x=>({id:x.task.id,title:x.title,goal:x.task.goal,agent:x.char,status:x.task.status,created:x.task.created,updated:x.task.updated,plan:x.task.plan,thread:x.id,source:'对话任务'})),
-        ...(jobsData.jobs||[]).map(x=>({id:x.id,title:x.title,goal:x.prompt,agent:x.char,status:x.status,created:x.created,updated:x.updated,thread:x.childThread,source:'后台任务'})),
+        ...(jobsData.jobs||[]).map(x=>({id:x.id,title:x.title,goal:x.prompt,agent:x.char,status:x.status,created:x.created,updated:x.updated,thread:x.childThread,source:['后台任务',jobTiming(x)].filter(Boolean).join(' · ')})),
         ...(teamsData.teams||[]).flatMap(t=>(t.tasks||[]).map(x=>({id:x.id,title:x.title||x.prompt,goal:x.prompt,agent:x.assignee,status:x.status,created:x.created||t.created,updated:x.updated||t.updated,source:'团队 · '+t.name,team:t.id})))].sort((a,b)=>String(b.updated||b.created).localeCompare(String(a.updated||a.created)));
       const bucket=s=>['running','checking','delivering','queued'].includes(s)?'progress':['waiting_user','blocked','interrupted','needs_review'].includes(s)?'waiting':['completed','answered'].includes(s)?'done':'failed';
       toolbar.insertAdjacentHTML('beforeend',['all','progress','waiting','done','failed'].map((key,i)=>`<button class="mini" data-page-filter="${key}" aria-pressed="${i===0}">${['全部','进行中','等待处理','已完成','失败'][i]} · ${key==='all'?rows.length:rows.filter(x=>bucket(x.status)===key).length}</button>`).join(''));
@@ -1134,7 +1152,7 @@ function pick(c) {
   fillModels(c, p);
   document.documentElement.style.setProperty('--c', look(c).k);
   $('#hb').outerHTML = badge(c).replace('<span class="badge"', '<span id="hb" class="badge"');
-  $('#hn').textContent = nm(c); $('#hr').textContent = d.role;
+  $('#hn').textContent = nm(c); $('#hr').textContent = `${d.role} · ${modelLabel(c)}`;
   renderTree();
   document.querySelectorAll('.card').forEach((el) => el.classList.toggle('on', el.dataset.c === c));
 }
@@ -1143,21 +1161,60 @@ const EFF = { minimal: '最低', low: '低', medium: '中', high: '高', xhigh: 
 const menuOf = (c) => { const d = META.chars[c]; return d.engine === 'claude'
   ? Object.entries(META.models).map(([id, label]) => ({ id, label, efforts: ['low', 'medium', 'high', 'xhigh', 'max'] }))
   : META.engineModels?.[d.engine] ?? null; };
+const allowedModel = (c, model, menu) => menu?.some(item => item.id === model) || (model === '' && menu && META.chars[c].engine !== 'claude');
+function chosenModel(c, menu = menuOf(c), pref = prefs[c]) {
+  const role = META.chars[c];
+  if (!menu) return role.model;
+  if (allowedModel(c, pref?.model, menu)) return pref.model;
+  if (allowedModel(c, role.model, menu)) return role.model;
+  return role.engine === 'claude' ? menu[0]?.id : '';
+}
 function fillModels(c, p = prefs[c] || {}) {
   const d = META.chars[c], menu = menuOf(c);
   $('#model').hidden = $('#effort').hidden = !menu;
   if (!menu) return;
   $('#model').innerHTML = (d.engine === 'claude' ? '' : '<option value="">默认模型</option>') + menu.map((m) => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
-  $('#model').value = p.model ?? (d.engine === 'claude' || menu.some((m) => m.id === d.model) ? d.model : '');
+  $('#model').value = chosenModel(c, menu, p) ?? '';
   const efforts = menu.find((m) => m.id === $('#model').value)?.efforts ?? [];
   $('#effort').hidden = !efforts.length;
   $('#effort').innerHTML = efforts.map((e) => `<option value="${e}">思考 · ${EFF[e] ?? e}</option>`).join('');
   $('#effort').value = efforts.includes(p.effort) ? p.effort : efforts.includes(d.effort) ? d.effort : efforts.includes('medium') ? 'medium' : efforts[0] ?? '';
 }
-const modelLabel = (k) => { const x = META.chars[k], m = (prefs[k] || {}).model;
-  if (x.engine === 'claude') return modelName(m || x.model);
-  return menuOf(k)?.find((o) => o.id === (m ?? x.model))?.label ?? x.model; };
-function savePref() { prefs[char] = { model: $('#model').value, effort: $('#effort').value }; localStorage.setItem('prefs', JSON.stringify(prefs)); pick(char); }
+function labelForModel(c, model) {
+  const label = META.chars[c] && menuOf(c)?.find(item => item.id === model)?.label;
+  return label || modelName(model) || '默认模型';
+}
+const modelLabel = c => labelForModel(c, chosenModel(c));
+const keepPrefs = () => localStorage.setItem('prefs', JSON.stringify(prefs));
+async function storeModelPrefs(key, values) {
+  const response = await fetch('/api/settings', {method:'POST', body:JSON.stringify({[key]:values})});
+  const settings = await response.json();
+  if (!response.ok || !settings.modelPrefs) throw Error(settings.error || '模型暂未同步到后台');
+  META.settings.modelPrefs = settings.modelPrefs;
+  for (const [id, pref] of Object.entries(settings.modelPrefs)) {
+    const role = META.chars[id];
+    if (role?.engine === pref.engine) Object.assign(role,{model:pref.model,effort:pref.effort});
+  }
+}
+async function migrateModelPrefs() {
+  if (!META.settings.modelPrefs || !Object.keys(prefs).length) return;
+  await storeModelPrefs('migrateModelPrefs', prefs);
+  for (const id of Object.keys(prefs)) delete prefs[id];
+  keepPrefs();
+}
+let modelSaves = Promise.resolve();
+function savePref() {
+  const id = char, preference = {model:$('#model').value,effort:$('#effort').value};
+  prefs[id] = preference;
+  keepPrefs();
+  pick(id);
+  $('#dashboard')?.querySelector(`[data-c="${CSS.escape(id)}"] [data-card-model]`)?.replaceChildren(modelLabel(id));
+  if (!META.settings.modelPrefs) return;
+  modelSaves = modelSaves.then(async () => {
+    await storeModelPrefs('modelPrefs', {[id]:preference});
+    if (prefs[id] === preference) { delete prefs[id]; keepPrefs(); }
+  }).catch(error => { $('#hint').textContent = '模型同步失败：' + error.message; });
+}
 
 async function loadThreads() {
   [THREADS, PROJECTS, GROUP_ROOMS] = await Promise.all([fetch('/api/threads').then((r) => r.json()), fetch('/api/projects').then((r) => r.json()), fetch('/api/group/state').then((r) => r.json()).then((r) => r.rooms || []).catch(() => GROUP_ROOMS)]);
@@ -1907,6 +1964,7 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
 
 (async () => {
   META = await (await fetch('/api/meta')).json();
+  const modelMigrationError = await migrateModelPrefs().then(() => '', error => error.message);
   $('#agent-switch').onchange=e=>newChat(e.target.value,dir);
   $('#model').innerHTML = Object.entries(META.models).map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
   if (!META.chars[char] || META.chars[char].hidden) char = visible()[0]?.[0] ?? Object.keys(META.chars)[0];
@@ -1922,6 +1980,7 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
   });
   $('#gear').onclick = settingsPage;
   applySettings();
+  if (modelMigrationError) $('#hint').textContent = '模型同步失败：' + modelMigrationError;
   if(skin.theme==='chainsaw' && innerWidth>=1400) document.body.classList.add('dossier-open');
   if (!dir && META.settings.defaultDir) setDir(META.settings.defaultDir);
   $('#new').onclick = () => newChat(char, dir || META.home);

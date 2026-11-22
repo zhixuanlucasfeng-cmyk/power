@@ -139,7 +139,7 @@ let AGENTS = detect();
 
 // Settings (⚙️ in the app): which agents to show, custom agents, defaults.
 const SETTINGS = join(HOME, 'settings.json');
-const DEFAULTS = { agnoCharacters: {}, modelAuth: {}, hidden: [], custom: {}, defaultDir: null, contentDir: null, contentSyncCommand: '', slogan: '', vault: null, personaPack: 'default', userName: '', schoolEmail: '', wechatChats: [], turnTimeoutMin: 10, charGroups: {}, charPrompts: {}, teamPrompt: '', notify: true, sendConfirm: true, language: 'zh', rain: true, enterToSend: true, memOpen: false };
+const DEFAULTS = { agnoCharacters: {}, modelAuth: {}, modelPrefs: {}, hidden: [], custom: {}, defaultDir: null, contentDir: null, contentSyncCommand: '', slogan: '', vault: null, personaPack: 'default', userName: '', schoolEmail: '', wechatChats: [], turnTimeoutMin: 10, charGroups: {}, charPrompts: {}, teamPrompt: '', notify: true, sendConfirm: true, language: 'zh', rain: true, enterToSend: true, memOpen: false };
 const publicSettings = (s) => ({ ...s, contract: s.contract ? { url: s.contract.url, connected: !!s.contract.key } : null, telegram: undefined });
 const loadSettings = () => {
   try {
@@ -169,7 +169,22 @@ function allChars() {
   for (const [k, g] of Object.entries(st.charGroups ?? {})) if (out[k] && g) out[k].group = g;
   // Per-user persona edits (Settings → ✏️ 人设) replace the pack's prompt for that character.
   for (const [k, pr] of Object.entries(st.charPrompts ?? {})) if (out[k] && pr) { out[k].prompt = pr; out[k].edited = true; }
+  for (const [k, pref] of Object.entries(st.modelPrefs ?? {})) {
+    if (out[k]?.engine === pref?.engine) {
+      out[k].model = pref.model;
+      if (pref.effort) out[k].effort = pref.effort;
+    }
+  }
   return out;
+}
+function validateModelPref(c, input, menus) {
+  if (!c || !input || typeof input.model !== 'string') return null;
+  const {model} = input;
+  const efforts = c.engine === 'claude' && Object.hasOwn(MODELS, model) ? [...EFFORTS]
+    : menus[c.engine]?.find(entry => entry.id === model)?.efforts;
+  if (!efforts) return model === '' && menus[c.engine] ? {engine:c.engine,model,effort:''} : null;
+  const effort = [input.effort, c.effort, 'medium', efforts[0]].find(value => efforts.includes(value)) ?? '';
+  return {engine:c.engine,model,effort};
 }
 const binOf = (c) => c.engine === 'custom' ? findBin(c.bin) : AGENTS.find((a) => a.engine === c.engine && (!a.model || a.model === c.model))?.path;
 
@@ -477,7 +492,14 @@ async function runChat(prep, sink = () => {}) {
   emit({ t: 'thread', id: t.id, title: t.title, dir: t.dir, members: t.members });
   if(t.task)emit({t:'task',task:structuredClone(t.task)});
 
-  const checkpointTimer=setInterval(()=>saveThread(t),1000);checkpointTimer.unref();
+  let checkpointEvents = -1, checkpointText;
+  const checkpointTimer=setInterval(()=>{
+    const tail = t.events.at(-1);
+    if (checkpointEvents === t.events.length && checkpointText === tail?.d) return;
+    saveThread(t);
+    checkpointEvents = t.events.length;
+    checkpointText = tail?.d;
+  },1000);checkpointTimer.unref();
   let child = null, stopped = false, failure=null;
   const workflowAbort=new AbortController();
   const cancelWorkflow=()=>{running.get(t.id)?.cancelTools?.();const ch=child;ch?.kill('SIGTERM');if(ch)setTimeout(()=>ch.kill('SIGKILL'),3000).unref();};
@@ -648,7 +670,7 @@ const jobs = createJobs({home:HOME, workspaces, externalBusy:()=>control.busy(),
     prep.t.parent=job.parent;prep.t.jobId=job.id;if(job.team)prep.t.teamInfo=job.team;saveThread(prep.t);const turnStart=prep.t.events.length-1;onThread(prep.t.id,turnStart);if(job.team)teams.attach(job.team,prep.t.id,job.dir,job.id);
     if(['cancelled','interrupted'].includes(job.status))return {error:'Cancelled'};
     let savedAt=0;
-    await runChat(prep,()=>{if(Date.now()-savedAt>1000){savedAt=Date.now();saveThread(prep.t);onCheckpoint({at:new Date().toISOString(),eventCount:prep.t.events.length,text:lastReply(prep.t).slice(-4000)});}});
+    await runChat(prep,()=>{if(Date.now()-savedAt>1000){savedAt=Date.now();onCheckpoint({at:new Date().toISOString(),eventCount:prep.t.events.length,text:lastReply(prep.t).slice(-4000)});}});
     const tail=prep.t.events.slice(turnStart),done=tail.findLast(e=>e.t==='done');
     if(LIMIT_RE.test(done?.error||''))return {limited:done.error};
     if(job.team){const task=prep.t.task,verified=!!task&&(job.team.kind==='message'?['completed','answered','skipped'].includes(task.status):task.kind==='work'&&task.status==='completed');return {text:task?.summary||lastReply(prep.t),status:verified?task.status:task?.status==='waiting_user'?'waiting_user':'blocked',verified,checks:task?.checks||[],error:verified?null:task?.error||'任务没有经过验证的交付'};}
@@ -910,6 +932,22 @@ createServer(async (req, res) => {
     }
     if (p === '/api/settings' && req.method === 'POST') {
       const b = await readBody(req);
+      if ('modelPrefs' in b || 'migrateModelPrefs' in b) {
+        const migrate = !Object.hasOwn(b, 'modelPrefs');
+        const patch = migrate ? b.migrateModelPrefs : b.modelPrefs;
+        if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return json(res,400,{error:'模型设置无效'});
+        const st = loadSettings(), chars = allChars(), menus = engineChoices();
+        const next = {...st.modelPrefs};
+        for (const [id, value] of Object.entries(patch)) {
+          if (migrate && next[id]?.engine === chars[id]?.engine) continue;
+          const pref = Object.hasOwn(chars,id) ? validateModelPref(chars[id],value,menus) : null;
+          if (!pref) { if (migrate) continue; return json(res,400,{error:'该角色无法使用所选模型'}); }
+          next[id] = pref;
+        }
+        st.modelPrefs = next;
+        saveSettings(st);
+        return json(res,200,publicSettings(st));
+      }
       if('modelAuth' in b){
         const patch=b.modelAuth,chars=allChars();
         if(!patch||typeof patch!=='object'||Array.isArray(patch)||Object.entries(patch).some(([k,v])=>!Object.hasOwn(chars,k)||!['claude','codex'].includes(chars[k].engine)||!['login','api'].includes(v)))return json(res,400,{error:'模型认证方式必须指定 Claude 或 Codex 角色'});
