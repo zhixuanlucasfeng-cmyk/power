@@ -85,12 +85,13 @@ test('Chinese @name and other installed engines use role workspaces without bloc
  const roles=[...chars,{id:'z',name:'Reze (蕾塞)',engine:'hermes',bin:'other'}],calls=[];
  const {group,home}=setup(t,{characters:()=>roles,resolveCharacter:id=>roles.find(c=>c.id===id),harness:fake(['蕾塞已收到','Alice reply'],calls)});
  const r=await room(group,['a','z'],'auto');
- assert.equal(group.state().characters.find(c=>c.id==='z').chatEngine,'claude');
+ assert.equal(group.state().characters.find(c=>c.id==='z').chatEngine,'codex');
  assert.equal(group.state().characters.find(c=>c.id==='z').workspace,join(home,'employees','z'));
  await group.action({action:'send',roomId:r.id,text:'@蕾塞 请回复',requestId:'1'});
  assert.deepEqual((await settled(group,r.id)).job.participants,['z']);
  assert.equal(calls[0].dir,join(home,'employees','z'));
- assert.equal(calls[0].engine,'claude');
+ assert.equal(calls[0].engine,'codex');
+ assert.equal(calls[0].bin,'never');
  await group.action({action:'send',roomId:r.id,text:'@a 再回复',requestId:'2'});
  assert.deepEqual((await settled(group,r.id)).job.participants,['a']);
 });
@@ -125,16 +126,24 @@ test('agent tools are validated and attributed; malicious schema fails without f
  const {group}=setup(t,{harness:fake(['账本\n```power-tool\n'+JSON.stringify(schema)+'\n```','```power-tool\n{"title":"bad","fields":[],"script":"steal()"}\n```'])});const r=await room(group);await group.action({action:'send',roomId:r.id,text:'记账',requestId:'1'});const done=await settled(group,r.id);assert.equal(done.tools[0].source,'agent');assert.equal(done.tools[0].char,'a');await group.action({action:'send',roomId:r.id,text:'bad tool',requestId:'2'});const failed=await settled(group,r.id,'failed');assert.equal(failed.tools.length,1);assert.equal(failed.messages.filter(m=>m.kind==='assistant').length,1);
 });
 
-test('Codex characters can join a larger room through the no-tool Claude chat harness',async t=>{
- const calls=[];const {group}=setup(t,{harness:fake(['Codex character reply'],calls)});assert.equal(group.state().characters.find(c=>c.id==='x').chatEngine,'claude');const r=await room(group,['a','b','c','d','x'],'auto');await group.action({action:'send',roomId:r.id,text:'@Codex 请回答',requestId:'1'});const done=await settled(group,r.id);assert.deepEqual(done.members,['a','b','c','d','x']);assert.deepEqual(done.job.participants,['x']);assert.equal(calls[0].engine,'claude');assert.equal(calls[0].mode,'chat');assert.equal(calls[0].bin,'fake');assert.match(calls[0].system,/你是 Codex/);
+test('group routes and answers with the selected Codex login while Claude members keep their own model',async t=>{
+ const calls=[],authIds=[];
+ const {group}=setup(t,{authFor:id=>(authIds.push(id),'login'),harness:fake(['{"participants":["x"]}','Codex reply','Claude reply'],calls)});
+ const state=group.state().characters.find(c=>c.id==='x');
+ assert.equal(state.engine,'codex');assert.equal(state.supported,true);assert.notEqual(state.chatEngine,'claude');
+ const r=await room(group,['a','b','c','d','x'],'auto');
+ await group.action({action:'send',roomId:r.id,text:'请回答',requestId:'1'});
+ assert.deepEqual((await settled(group,r.id)).job.participants,['x']);
+ await group.action({action:'send',roomId:r.id,text:'@Alice 请回答',requestId:'2'});
+ await settled(group,r.id);
+ assert.deepEqual(calls.map(c=>[c.engine,c.mode,c.bin]),[['codex','chat','never'],['codex','chat','never'],['claude','chat','fake']]);
+ assert.equal(calls[2].model,'original-model');assert.ok(authIds.includes('x'));
 });
 
-test('group state keeps roster IDs when character resolver omits them',async t=>{
- const calls=[];const authIds=[];const {group}=setup(t,{resolveCharacter:id=>{const c=chars.find(c=>c.id===id);if(!c)return null;const {id:unused,...resolved}=c;return resolved;},authFor:id=>(authIds.push(id),'login'),harness:fake(['reply'],calls)});assert.equal(group.state().characters.find(c=>c.id==='x').chatEngine,'claude');const r=await room(group,['a','x'],'auto');await group.action({action:'send',roomId:r.id,text:'@x hello',requestId:'1'});await settled(group,r.id);assert.equal(calls[0].engine,'claude');assert.equal(authIds.includes('a'),true);
-});
-
-test('characters without a usable no-tool Claude CLI remain visible but cannot join',async t=>{
- const {group}=setup(t,{harness:()=>{assert.fail('must not invoke');},resolveCharacter:id=>({...chars.find(c=>c.id===id),bin:null})});assert.equal(group.state().characters.find(c=>c.id==='x').supported,false);await assert.rejects(room(group,['x']));await assert.rejects(room(group,['a']));assert.equal(group.state().rooms.length,0);
+test('characters without their own supported chat engine do not fall back to Claude',async t=>{
+ const {group}=setup(t,{harness:()=>{assert.fail('must not invoke');},resolveCharacter:id=>({...chars.find(c=>c.id===id),...(id==='x'?{bin:null}:{})})});
+ assert.equal(group.state().characters.find(c=>c.id==='x').supported,false);
+ await assert.rejects(room(group,['x']));assert.equal(group.state().rooms.length,0);
 });
 
 test('bridge ingress persists dedupe and provenance before inference; one attributed reply and quiet auto route',async t=>{

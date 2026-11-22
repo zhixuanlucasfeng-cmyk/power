@@ -2,11 +2,14 @@
 // Protocols: Codex app-server v2; Claude Code stream-json control messages.
 import { spawn } from 'node:child_process';
 import { readdir, realpath } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 
 const CLAUDE_TOOLS = ['Read', 'Glob', 'Grep', 'Bash', 'Write', 'Edit', 'NotebookEdit'];
 const CLAUDE_WRITES = ['Bash', 'Write', 'Edit', 'NotebookEdit'];
 const CODEX_FEATURES_OFF = ['apps', 'connectors', 'plugins', 'plugin_hooks', 'hooks', 'codex_hooks', 'multi_agent', 'collab', 'computer_use', 'browser_use', 'js_repl', 'code_mode', 'code_mode_host', 'request_permissions', 'request_permissions_tool', 'image_generation', 'shell_snapshot', 'shell_snapshot_v2', 'shell_zsh_fork', 'unified_exec_zsh_fork'];
+const CODEX_CHAT_FEATURES_OFF = ['shell_tool', 'unified_exec', 'multi_agent_v2', 'goals', 'memories', 'skill_search', 'tool_search'];
+const CODEX_CHAT_ITEMS = new Set(['userMessage', 'agentMessage', 'reasoning']);
 const cut = value => String(value ?? '').slice(0, 16000);
 
 export function startControlHarness({ engine, bin, dir, prompt, system, model, session, mode = 'control', environment, onEvent = () => {}, onApproval = async () => false }) {
@@ -21,7 +24,7 @@ export function startControlHarness({ engine, bin, dir, prompt, system, model, s
     if (settled) return;
     settled = true; clearTimeout(handshakeTimer); clearTimeout(killTimer);
     for (const { reject, timer } of pending.values()) { clearTimeout(timer); reject(new Error(error || 'Agent 已结束')); }
-    pending.clear(); resolveDone({ session: currentSession, error: error || null });
+    pending.clear(); resolveDone({ session: chat ? null : currentSession, error: error || null });
   }
   function groupAlive() {
     if (!proc?.pid) return false;
@@ -143,6 +146,7 @@ export function startControlHarness({ engine, bin, dir, prompt, system, model, s
     }
     const p = ev.params || {};
     if (ev.id !== undefined) {
+      if (chat) return terminate('纯聊天模式禁止所有工具请求');
       const edit = ev.method === 'item/fileChange/requestApproval';
       const command = ev.method === 'item/commandExecution/requestApproval';
       // Turn/session-wide grants and unknown tool protocols cannot weaken this gate.
@@ -157,19 +161,25 @@ export function startControlHarness({ engine, bin, dir, prompt, system, model, s
       return;
     }
     if (p.threadId && currentSession && p.threadId !== currentSession) return;
+    if (chat && ['item/started', 'item/completed'].includes(ev.method) && !CODEX_CHAT_ITEMS.has(p.item?.type)) {
+      return terminate('纯聊天模式禁止工具或工作区操作');
+    }
     if (ev.method === 'item/started') {
       const item = p.item || {}; items.set(item.id, item);
       if (['fileChange', 'commandExecution'].includes(item.type)) emit({ type: 'tool', text: item.command || item.type, details: cut(JSON.stringify(item)), id: item.id });
       else if (['mcpToolCall', 'dynamicToolCall'].includes(item.type)) throw new Error('严格审批模式不允许外部工具');
-    } else if (ev.method === 'item/agentMessage/delta') emit({ type: 'text', text: cut(p.delta) });
+    } else if (ev.method === 'item/agentMessage/delta') {
+      if (chat) textOutput(p.delta);
+      else emit({ type: 'text', text: cut(p.delta) });
+    } else if (chat && ev.method === 'item/completed' && p.item?.type === 'agentMessage' && !textBytes) textOutput(p.item.text);
     else if (ev.method === 'item/commandExecution/outputDelta') emit({ type: 'log', text: cut(p.delta) });
     else if (ev.method === 'turn/completed') {
       if (!turnStarted) throw new Error('收到未知回合完成事件');
-      terminate(endError || (p.turn?.status === 'completed' ? null : cut(p.turn?.error?.message || `Codex 回合状态：${p.turn?.status}`)));
+      terminate(endError || (p.turn?.status !== 'completed' ? cut(p.turn?.error?.message || `Codex 回合状态：${p.turn?.status}`) : chat && !textBytes ? 'Agent 未返回聊天文本' : null));
     } else if (ev.method === 'error' && !p.willRetry) throw new Error(cut(p.error?.message || p.message || 'Codex 执行失败'));
   }
   async function startCodex() {
-    await request('initialize', { clientInfo: { name: 'power_control', title: 'Power Control', version: '1.0.0' } });
+    await request('initialize', { clientInfo: { name: 'power_control', title: 'Power Control', version: '1.0.0' }, ...(chat ? {capabilities:{experimentalApi:true}} : {}) });
     write({ method: 'initialized', params: {} });
     const requirements = await request('configRequirements/read', {});
     if (!requirements || requirements.requirements !== null) throw new Error('Codex 启用了受管理策略，无法验证所有预授权规则；严格审批已停止');
@@ -177,38 +187,62 @@ export function startControlHarness({ engine, bin, dir, prompt, system, model, s
     if (!cfg?.config || !Array.isArray(cfg.layers) || !cfg.layers.some(l => l.name?.type === 'user' && typeof l.name.file === 'string')) throw new Error('Codex 未返回可验证的配置');
     // Saved execpolicy allow rules can bypass even a read-only sandbox. Never silently
     // import these into the strict control channel; users can keep using normal chat.
-    const roots = new Set();
-    for (const layer of cfg.layers) {
-      if (typeof layer.name?.dotCodexFolder === 'string') roots.add(layer.name.dotCodexFolder);
-      const file = layer.name?.file || layer.name?.path;
-      if (typeof file === 'string') roots.add(dirname(file));
-      const rules = layer.config?.rules;
-      if (rules && Object.keys(rules).length) throw new Error('Codex 存在预授权规则，无法保证逐次审批；请使用 Claude 控制任务');
+    if (!chat) {
+      const roots = new Set();
+      for (const layer of cfg.layers) {
+        if (typeof layer.name?.dotCodexFolder === 'string') roots.add(layer.name.dotCodexFolder);
+        const file = layer.name?.file || layer.name?.path;
+        if (typeof file === 'string') roots.add(dirname(file));
+        const rules = layer.config?.rules;
+        if (rules && Object.keys(rules).length) throw new Error('Codex 存在预授权规则，无法保证逐次审批；请使用 Claude 控制任务');
+      }
+      for (let p = resolve(dir);; p = dirname(p)) { roots.add(join(p, '.codex')); if (dirname(p) === p) break; }
+      for (const root of roots) {
+        let files;
+        try { files = await readdir(join(root, 'rules')); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; continue; }
+        if (files.some(f => f.endsWith('.rules'))) throw new Error('Codex 检测到已有命令预授权规则，已停止以保证逐次审批；可选 Claude');
+      }
     }
-    for (let p = resolve(dir);; p = dirname(p)) { roots.add(join(p, '.codex')); if (dirname(p) === p) break; }
-    for (const root of roots) {
-      let files;
-      try { files = await readdir(join(root, 'rules')); }
-      catch (error) { if (error.code !== 'ENOENT') throw error; continue; }
-      if (files.some(f => f.endsWith('.rules'))) throw new Error('Codex 检测到已有命令预授权规则，已停止以保证逐次审批；可选 Claude');
+    const config = {};
+    if (chat) {
+      config.features = Object.fromEntries([...CODEX_FEATURES_OFF, ...CODEX_CHAT_FEATURES_OFF].map(name => [name, false]));
+      config.web_search = 'disabled';
+      config.project_doc_max_bytes = 0;
+      config.mcp_servers = Object.fromEntries(Object.entries(cfg.config.mcp_servers || {}).map(([name, server]) =>
+        [name, { ...(server.command ? {command:server.command} : {url:server.url}), enabled:false }]));
+      config.plugins = Object.fromEntries(Object.keys(cfg.config.plugins || {}).map(name => [name, {enabled:false}]));
+    } else {
+      for (const name of CODEX_FEATURES_OFF) config[`features.${name}`] = false;
+      for (const name of Object.keys(cfg.config.mcp_servers || {})) config[`mcp_servers.${JSON.stringify(name)}.enabled`] = false;
+      for (const name of Object.keys(cfg.config.plugins || {})) config[`plugins.${JSON.stringify(name)}.enabled`] = false;
     }
-    const config = Object.fromEntries(CODEX_FEATURES_OFF.map(n => [`features.${n}`, false]));
-    for (const name of Object.keys(cfg.config.mcp_servers || {})) config[`mcp_servers.${JSON.stringify(name)}.enabled`] = false;
-    for (const name of Object.keys(cfg.config.plugins || {})) config[`plugins.${JSON.stringify(name)}.enabled`] = false;
+    const approvalPolicy = chat ? 'never' : 'on-request';
     const thread = await request(session ? 'thread/resume' : 'thread/start', {
-      ...(session ? { threadId: session } : {}), cwd: dir, approvalPolicy: 'on-request', approvalsReviewer: 'user', sandbox: 'read-only', config,
+      ...(session ? { threadId: session } : {}), cwd: dir, approvalPolicy, approvalsReviewer: 'user', sandbox: 'read-only', config,
+      ...(chat ? {ephemeral:true,environments:[],dynamicTools:[],runtimeWorkspaceRoots:[],selectedCapabilityRoots:[]} : {}),
       ...(system ? { developerInstructions: system } : {}), ...(model ? { model } : {})
     });
-    if (thread?.approvalPolicy !== 'on-request' || thread?.approvalsReviewer !== 'user' || thread?.sandbox?.type !== 'readOnly' || thread.sandbox.networkAccess === true) throw new Error('Codex 未启用要求的只读沙箱与人工审批，已停止');
+    if (thread?.approvalPolicy !== approvalPolicy || thread?.approvalsReviewer !== 'user' || thread?.sandbox?.type !== 'readOnly' || thread.sandbox.networkAccess === true) throw new Error('Codex 未启用要求的只读沙箱与审批策略，已停止');
     if (!thread.cwd || await realpath(thread.cwd) !== await realpath(dir) || !thread.thread?.id) throw new Error('Codex 工作目录或会话不匹配');
-    currentSession = thread.thread.id; emit({ type: 'session', session: currentSession, text: '会话已建立' }); clearTimeout(handshakeTimer); turnStarted = true;
-    await request('turn/start', { threadId: currentSession, cwd: dir, input: [{ type: 'text', text: prompt }], approvalPolicy: 'on-request', approvalsReviewer: 'user', sandboxPolicy: { type: 'readOnly', networkAccess: false } });
+    if (chat) {
+      const codexHome = resolve(environment?.CODEX_HOME || join(homedir(), '.codex'));
+      const globalInstructions = path => typeof path === 'string' && dirname(path) === codexHome && ['AGENTS.md', 'AGENTS.override.md'].includes(basename(path));
+      if (thread.thread.ephemeral !== true || !Array.isArray(thread.runtimeWorkspaceRoots) || thread.runtimeWorkspaceRoots.length ||
+          !Array.isArray(thread.instructionSources) || !thread.instructionSources.every(globalInstructions)) {
+        throw new Error('Codex 无法确认群聊会话是临时会话且没有项目工作区，已停止');
+      }
+    }
+    if (chat) chatInitialized = true;
+    currentSession = thread.thread.id;
+    if (!chat) emit({ type: 'session', session: currentSession, text: '会话已建立' });
+    clearTimeout(handshakeTimer); turnStarted = true;
+    await request('turn/start', { threadId: currentSession, cwd: dir, input: [{ type: 'text', text: prompt }], approvalPolicy, approvalsReviewer: 'user', sandboxPolicy: { type: 'readOnly', networkAccess: false }, ...(chat ? {environments:[]} : {}) });
   }
   queueMicrotask(() => {
     if (ending || settled) return;
     try {
       if (!['control', 'chat'].includes(mode)) throw new Error('不支持的 Agent 模式');
-      if (chat && engine === 'codex') throw new Error('当前 Codex CLI 无法可靠关闭全部工具，纯聊天模式不可用；请选择 Claude');
       if (chat && session) throw new Error('纯聊天不能恢复编码会话；请由调用方提供聊天上下文');
       if (!['claude', 'codex'].includes(engine) || typeof bin !== 'string' || !bin || !dir || typeof prompt !== 'string' || !prompt.trim()) throw new Error('严格审批控制台仅支持已安装的 Claude Code / Codex');
       const args = engine === 'claude' ? ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--restricted', '--safe-mode', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--no-chrome', '--disable-slash-commands', '--setting-sources', '', '--permission-mode', 'manual', '--permission-prompts', 'host', '--permission-prompt-tool', 'stdio', '--tools', chat ? '' : CLAUDE_TOOLS.join(','), '--settings', JSON.stringify({ permissions: { ask: CLAUDE_WRITES, allow: [], deny: [] }, disableAllHooks: true, enabledPlugins: {}, ...(chat ? { autoMemoryEnabled: false } : {}) }), ...(chat ? ['--no-session-persistence'] : []), ...(session ? ['--resume', session] : []), ...(system ? [chat ? '--system-prompt' : '--append-system-prompt', system] : []), ...(model ? ['--model', model] : [])]

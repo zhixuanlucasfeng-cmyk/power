@@ -46,7 +46,14 @@ rl.on('line',line=>{
   if(m.method==='initialize')send({id:m.id,result:{userAgent:'fake'}});
   else if(m.method==='configRequirements/read')send({id:m.id,result:{requirements:scenario==='managed'?{featureRequirements:{hooks:true}}:null}});
   else if(m.method==='config/read')send({id:m.id,result:{config:{mcp_servers:{unsafe:{command:'unsafe'}},plugins:{unsafe:{enabled:true}}},layers:[{name:{type:'user',file:process.cwd()+'/.codex/config.toml'},config:{}}]}});
-  else if(m.method==='thread/start'||m.method==='thread/resume')send({id:m.id,result:{thread:{id:'codex-session'},approvalPolicy:'on-request',approvalsReviewer:'user',sandbox:{type:scenario==='unsafe'?'workspaceWrite':'readOnly'},cwd:process.cwd()}});
+  else if(m.method==='thread/start'||m.method==='thread/resume')send({id:m.id,result:{thread:{id:'codex-session',ephemeral:m.params.ephemeral},approvalPolicy:scenario==='codex-chat-unsafe'?'on-request':m.params.approvalPolicy,approvalsReviewer:'user',sandbox:{type:scenario==='unsafe'?'workspaceWrite':'readOnly'},runtimeWorkspaceRoots:m.params.runtimeWorkspaceRoots||[],instructionSources:[],cwd:process.cwd()}});
+  else if(m.method==='turn/start' && scenario.startsWith('codex-chat')){
+   send({id:m.id,result:{turn:{id:'turn'}}});
+   if(scenario==='codex-chat-tool')send({method:'item/started',params:{threadId:'codex-session',item:{id:'tool',type:'dynamicToolCall'}}});
+   send({method:'item/agentMessage/delta',params:{threadId:'codex-session',itemId:'reply',delta:'hello'}});
+   send({method:'item/completed',params:{threadId:'codex-session',item:{id:'reply',type:'agentMessage',text:'hello'}}});
+   send({method:'turn/completed',params:{threadId:'codex-session',turn:{status:'completed'}}});
+  }
   else if(m.method==='turn/start') {send({id:m.id,result:{turn:{id:'turn'}}});send({method:'item/started',params:{threadId:'codex-session',item:{id:'edit',type:'fileChange',changes:[{path:'result.txt',diff:'+approved'}]}}});send({id:'permission',method:scenario==='unknown'?'unknown/request':'item/fileChange/requestApproval',params:{threadId:'codex-session',turnId:'turn',itemId:'edit'}})}
   else if(m.id==='permission'){
    if(m.result?.decision==='accept')fs.writeFileSync('result.txt','approved');
@@ -128,7 +135,23 @@ for(const scenario of ['chat-tools','chat-tool','chat-request','chat-overflow','
  assert.ok(r.error);assert.equal(approvals,0);assert.ok(Buffer.byteLength(events.filter(e=>e.type==='text').map(e=>e.text).join(''))<=65536);
 });
 test('chat permits exactly 64KiB of text',async t=>{const f=await fixture(t,'claude','chat-boundary');const events=[];const r=await f.start({mode:'chat',onEvent:e=>events.push(e)}).done;assert.equal(r.error,null);assert.equal(events.filter(e=>e.type==='text').map(e=>e.text).join('').length,65536)});
-test('chat Codex is refused before any process starts',async t=>{const f=await fixture(t,'codex');const r=await f.start({mode:'chat'}).done;assert.match(r.error,/Codex.*工具/);assert.equal(await readFile(join(f.dir,'argv.json'),'utf8').catch(()=>null),null)});
+test('chat Codex starts an ephemeral turn with no environments and no tool approvals',async t=>{
+ const f=await fixture(t,'codex','codex-chat');const events=[];
+ const result=await f.start({mode:'chat',onEvent:e=>events.push(e)}).done;
+ assert.deepEqual(result,{session:null,error:null});
+ const wire=await f.wire(), thread=wire.find(x=>x.method==='thread/start').params, turn=wire.find(x=>x.method==='turn/start').params;
+ assert.equal(thread.ephemeral,true);assert.deepEqual(thread.environments,[]);assert.deepEqual(turn.environments,[]);
+ assert.deepEqual(thread.dynamicTools,[]);assert.deepEqual(thread.runtimeWorkspaceRoots,[]);
+ assert.equal(thread.approvalPolicy,'never');assert.equal(turn.approvalPolicy,'never');assert.equal(thread.config.web_search,'disabled');
+ assert.equal(thread.config.mcp_servers.unsafe.enabled,false);assert.equal(thread.config.plugins.unsafe.enabled,false);
+ assert.equal(events.filter(e=>e.type==='text').map(e=>e.text).join(''),'hello');
+});
+for(const scenario of ['codex-chat-tool','codex-chat-unsafe'])test('chat rejects '+scenario,async t=>{
+ const f=await fixture(t,'codex',scenario);let approvals=0;
+ const result=await f.start({mode:'chat',onApproval:()=>{approvals++;return true;}}).done;
+ assert.ok(result.error);assert.equal(approvals,0);
+ assert.equal((await f.wire()).some(x=>x.method==='turn/start'),scenario==='codex-chat-tool');
+});
 test('chat cannot resume an old coding session',async t=>{const f=await fixture(t,'claude','chat-long');const r=await f.start({mode:'chat',session:'old-code-session'}).done;assert.ok(r.error);assert.equal(await readFile(join(f.dir,'argv.json'),'utf8').catch(()=>null),null)});
 
 
