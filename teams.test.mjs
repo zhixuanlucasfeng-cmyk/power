@@ -51,3 +51,12 @@ test('an honestly skipped coordination message is visible to the lead and does n
  Object.assign(rows.find(j=>j.team.memberId==='a'),{status:'skipped',verified:true,result:'No confirmed defect'});await store.tick();
  const state=store.get(team.id);assert.equal(state.members.find(m=>m.id==='a').state,'idle');assert.equal(state.messages.find(m=>m.id===msg.id).status,'processed');assert.ok(state.messages.some(m=>m.to==='lead'&&m.text.includes('No confirmed defect')));
 });
+test('continuous team: idle CEO is nudged once per interval and a blocked member still takes new work',async t=>{
+ const {store,opts,rows}=fixture(t);const team=store.create({name:'Loop',goal:'Delegate',dir:opts.home,lead:'lead',members:['a'],continuous:true,projectDirs:[]});
+ await store.tick();const finish=()=>rows.forEach(j=>{if(j.status==='queued'){j.status='answered';j.verified=true;}});finish();await store.tick();
+ const wakes=()=>store.get(team.id).messages.filter(x=>x.from==='system'&&x.text.startsWith('团队当前空闲')).length;
+ assert.equal(wakes(),1);await store.tick();finish();await store.tick();await store.tick();assert.equal(wakes(),1);
+ const x=store.action(team.id,'lead',{action:'add',title:'A',prompt:'A',assignee:'a'});await store.tick();const aj=rows.find(j=>j.team.taskId===x.id);aj.status='failed';await store.tick();
+ assert.equal(store.get(team.id).members.find(m=>m.id==='a').state,'blocked');
+ const y=store.action(team.id,'lead',{action:'add',title:'B',prompt:'B',assignee:'a'});await store.tick();assert.ok(rows.some(j=>j.team.taskId===y.id));
+});
