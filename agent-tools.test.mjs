@@ -5,13 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAgentTools } from './agent-tools.mjs';
 import { PARSERS, ADAPTERS } from './engines.mjs';
+import { createSkillLibrary } from './skill-library.mjs';
 
 function setup(t) {
   const home = mkdtempSync(join(tmpdir(), 'power-tools-'));
   const uploads = join(home, 'uploads'), dir = join(home, 'project');
   mkdirSync(uploads); mkdirSync(dir);
   const events = [], browserCalls = [], released = [];
-  const runtime = createAgentTools({ home, uploads, emit: (thread, e) => events.push({ thread, ...e }), notify() {},
+  const runtime = createAgentTools({ home, uploads, skillLibrary: createSkillLibrary(join(home, 'skills'), home), emit: (thread, e) => events.push({ thread, ...e }), notify() {},
     browser: { call: async (...a) => { browserCalls.push(a); return { content: [] }; }, handoff:async id=>browserCalls.push([id,'handoff']),resume:async id=>browserCalls.push([id,'resume']),release: (id) => released.push(id) },
     scheduler: { list: () => [], upsert: (x) => x }, confirm: async () => false });
   const session = runtime.start({ thread: 'test-thread', char: 'test-char', dir });
@@ -48,6 +49,43 @@ test('stopping a task cancels its question, revokes tool access and releases its
   await assert.rejects(runtime.call(session.token, 'browser', { action: 'tools' }), /expired/);
   assert.ok(released.includes(session.token));
   assert.equal(runtime.listQuestions().length, 0);
+});
+
+test('a repeated question is answered once per turn; new options and login still prompt', async (t) => {
+  const { runtime, session, events } = setup(t);
+  const ask = args => runtime.call(session.token, 'request_user_input', args).then(result => JSON.parse(result.content[0].text));
+  const first = ask({ question: 'Pick the project', options: ['A', 'B'] });
+  await runtime.answer(runtime.listQuestions()[0].id, { answer: 'A' });
+  assert.equal((await first).answer, 'A');
+  assert.equal((await ask({ question: ' Pick  the project ', options: ['A', 'B'] })).answer, 'A');
+  assert.equal(events.filter(e => e.t === 'input_request').length, 1);
+
+  for (const args of [{ question: 'Pick the project', options: ['A', 'C'] }, { question: 'Pick the project', kind: 'login' }]) {
+    const pending = ask(args);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(runtime.listQuestions().length, 1);
+    await runtime.answer(runtime.listQuestions()[0].id, { answer: '继续' });
+    assert.equal((await pending).answer, '继续');
+  }
+  assert.equal(events.filter(e => e.t === 'input_request').length, 3);
+});
+
+test('shared skill tool exposes portable instructions but rejects links outside skill directories', async (t) => {
+  const { runtime, session, home } = setup(t);
+  const skillDir = join(home, '.codex', 'skills');
+  for (const name of ['ponytail', 'graphify', 'other-skill']) mkdirSync(join(skillDir, name), { recursive: true });
+  const instructions = '---\nname: ponytail\ndescription: Keep work simple.\n---\nInspect then edit.';
+  writeFileSync(join(skillDir, 'ponytail', 'SKILL.md'), instructions);
+  writeFileSync(join(skillDir, 'other-skill', 'SKILL.md'), 'Unshared');
+  const privateFile = join(home, 'private.txt');
+  writeFileSync(privateFile, 'private');
+  symlinkSync(privateFile, join(skillDir, 'graphify', 'SKILL.md'));
+
+  const call = args => runtime.call(session.token, 'skill_library', args).then(result => JSON.parse(result.content[0].text));
+  assert.deepEqual(await call({}), [{ name: 'ponytail', source: 'Codex', description: 'Keep work simple.' }]);
+  assert.equal((await call({ name: 'ponytail' })).instructions, instructions);
+  await assert.rejects(call({ name: 'graphify' }), /没有这项技能/);
+  await assert.rejects(call({ name: '../private.txt' }));
 });
 
 test('artifacts are copied for download; symlinks cannot escape the working folder', async (t) => {

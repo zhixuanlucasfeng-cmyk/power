@@ -36,6 +36,7 @@ import {runAgno,agnoStatus} from './agno-workflow.mjs';
 import {createBrowserPreviews} from './browser-previews.mjs';
 import {createControlPanel} from './control-panel.mjs';
 import {createModelKeys} from './model-keys.mjs';
+import {createSkillLibrary} from './skill-library.mjs';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const HOME = process.env.POWER_HOME || join(homedir(), '.power');
@@ -207,13 +208,7 @@ function removeProject(char, dir) {
   writeFileSync(PROJECTS, JSON.stringify(p));
 }
 
-function listSkills() {
-  return readdirSync(SKILLS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => {
-    const md = join(SKILLS, d.name, 'SKILL.md');
-    const desc = existsSync(md) ? (readFileSync(md, 'utf8').match(/^description:\s*(.*)$/m)?.[1] ?? '') : '';
-    return { name: d.name, description: desc.replace(/^"|"$/g, '') };
-  });
-}
+const skillLibrary = createSkillLibrary(SKILLS, homedir());
 
 const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
 const readBody = (req) => new Promise((ok,fail) => { let s='',large=false; req.on('data',c=>{if(Buffer.byteLength(s)+c.length>4e6)large=true;else if(!large)s+=c;});req.on('error',fail);req.on('end',()=>{try{if(large)throw Object.assign(new Error('请求超过 4MB'),{status:413});ok(s?JSON.parse(s):{});}catch(e){fail(Object.assign(e,{status:e.status || 400}));}}); });
@@ -691,7 +686,7 @@ async function resumeLogin(q) {
   agentTools.completeQuestion(q.id,{answer:q.answer,cancelled:false});
   void execution.catch(e=>notify('Power 登录继续失败',e.message,q.thread));
 }
-const agentTools = createAgentTools({ resumeInput:resumeLogin, browser, home: HOME, uploads: UPLOADS, scheduler, notify, confirm: requestApproval,
+const agentTools = createAgentTools({ resumeInput:resumeLogin, browser, home: HOME, uploads: UPLOADS, scheduler, notify, confirm: requestApproval, skillLibrary,
   integrations, artifacts, image, review, jobs, characters, content, deployments, browserPreviews, teams,
   task:(s,args)=>{const active=running.get(s.thread);if(!active)throw Error('任务已停止');if(!active.thread.task&&args.action==='browser_check')return args.evidence;return taskAction({thread:active.thread,roots:[s.dir,UPLOADS,join(HOME,'browser-output'),join(HOME,'generated-images')],artifacts,emit:active.emit,signal:s.controller.signal},args);},
   emit: (thread, event) => {
@@ -867,7 +862,7 @@ createServer(async (req, res) => {
     }
     if (p === '/api/questions' && req.method === 'GET') return json(res, 200, agentTools.listQuestions());
     if (p.startsWith('/api/questions/') && req.method === 'POST') return json(res, 200, { answered: await agentTools.answer(p.slice(15), await readBody(req)) });
-    if (p === '/api/capabilities') return json(res, 200, { browser: browser.status(), nativeTools: ['claude', 'codex'], shellBridge: true, chatOnly: [], desktop: !!CUA, gateway: !!contractOf(), tools: ['task_result', 'browser', 'request_user_input', 'update_plan', 'show_artifact', 'manage_schedule','connector','generate_image','review_workspace','parallel_tasks','content'] });
+    if (p === '/api/capabilities') return json(res, 200, { browser: browser.status(), nativeTools: ['claude', 'codex'], shellBridge: true, chatOnly: [], desktop: !!CUA, gateway: !!contractOf(), tools: ['task_result', 'browser', 'request_user_input', 'update_plan', 'show_artifact', 'manage_schedule','connector','generate_image','review_workspace','parallel_tasks','content','skill_library'] });
     if (p === '/api/browser/panel' && req.method === 'POST') {
       res.setHeader('Cache-Control', 'no-store');
       const b = await readBody(req);
@@ -1146,7 +1141,7 @@ createServer(async (req, res) => {
         return json(res, 200, { id });
       }
       const q = url.searchParams.get('q');
-      return json(res, 200, { memories: q ? mem.search(q, 50) : mem.recent(50), skills: listSkills() });
+      return json(res, 200, { memories: q ? mem.search(q, 50) : mem.recent(50), skills: skillLibrary.list() });
     }
     if (p === '/api/forget' && req.method === 'POST') { const { id } = await readBody(req); mem.forget(Number(id)); return json(res, 200, {}); }
     json(res, 404, {});

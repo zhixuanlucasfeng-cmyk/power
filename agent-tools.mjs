@@ -5,10 +5,10 @@ import { parseTool } from './power-tools.mjs';
 import { scopedFile } from './artifacts.mjs';
 import { cleanJunk, findFiles, openFile, systemCheck, tidyFolder } from './pc-tools.mjs';
 
-export function createAgentTools({ browser, home, uploads, scheduler, emit, notify, confirm, integrations, artifacts, image, review, jobs, characters, content, deployments, task, browserPreviews, resumeInput, teams }) {
+export function createAgentTools({ browser, home, uploads, scheduler, emit, notify, confirm, integrations, artifacts, image, review, jobs, characters, content, deployments, task, browserPreviews, resumeInput, teams, skillLibrary }) {
   const sessions = new Map(), questions = new Map();
   const text = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] });
-  const publicQuestion = ({ resolve, timer, session, ...q }) => q;
+  const publicQuestion = ({ resolve, timer, session, key, ...q }) => q;
   const pendingFile=join(home,'pending-logins.json');
   const persist=()=>{writeFileSync(pendingFile+'.tmp',JSON.stringify([...questions.values()].filter(q=>q.kind==='login').map(publicQuestion)),{mode:0o600});renameSync(pendingFile+'.tmp',pendingFile);};
   try { for(const q of JSON.parse(readFileSync(pendingFile,'utf8')))if(q.kind==='login')questions.set(q.id,{...q,suspended:true}); } catch {}
@@ -21,6 +21,7 @@ export function createAgentTools({ browser, home, uploads, scheduler, emit, noti
   function finish(q, answer) {
     if (!questions.delete(q.id)) return false;
     clearTimeout(q.timer);
+    if (q.key) q.session.answers.set(q.key, answer);
     if(q.session){q.session.waited += Date.now() - q.session.waitSince;q.session.waitSince = 0;}
     if(q.kind==='login')persist();
     emit(q.thread, { t: 'input_done', id: q.id, ...answer });
@@ -32,7 +33,7 @@ export function createAgentTools({ browser, home, uploads, scheduler, emit, noti
   return {
     start({ thread, char, dir, parent, jobId, teamInfo, loginOnly=false }) {
       const token = randomUUID();
-      const s = { token, thread, char, dir, parent, jobId, teamInfo, loginOnly, waited: 0, waitSince: 0, controller: new AbortController() };
+      const s = { token, thread, char, dir, parent, jobId, teamInfo, loginOnly, answers: new Map(), waited: 0, waitSince: 0, controller: new AbortController() };
       sessions.set(token, s);
       return { token, waiting: () => !!s.waitSince,
         waitedMs: () => s.waited + (s.waitSince ? Date.now() - s.waitSince : 0),
@@ -64,6 +65,10 @@ export function createAgentTools({ browser, home, uploads, scheduler, emit, noti
       if(s.teamInfo)teams.authorize(s.teamInfo,name);
       if(name==='team'){if(!s.teamInfo)throw Error('请先从工作台创建团队');return text(teams.action(s.teamInfo.teamId,s.teamInfo.memberId,args));}
       if(s.loginPending)throw Error('登录等待已保存；请结束本轮，用户回答后 Power 会继续。');
+      if (name === 'skill_library') {
+        if (!skillLibrary) throw Error('共享技能库未启用');
+        return text(args.name ? skillLibrary.read(args.name) : skillLibrary.list());
+      }
       if(name==='task_result'){
         if(!task)throw Error('任务流程未启用');
         return text(await task(s,args));
@@ -176,6 +181,8 @@ export function createAgentTools({ browser, home, uploads, scheduler, emit, noti
       }
       if (name === 'request_user_input') {
         if(s.loginOnly&&args.kind!=='login')return text({cancelled:true,reason:'本定时任务已获持续授权，只能为登录或验证码请求用户操作。请自主处理常规问题；无法继续则记录具体原因，不能伪造成功。'});
+        const key = args.kind === 'question' ? JSON.stringify([args.question.normalize().trim().replace(/\s+/g, ' '), args.options ?? []]) : null;
+        if (key && s.answers.has(key)) return text(s.answers.get(key));
         if (s.waitSince) throw new Error('当前对话已有一个问题等待回答');
         s.waitSince = Date.now();
         try {
@@ -187,7 +194,7 @@ export function createAgentTools({ browser, home, uploads, scheduler, emit, noti
           if (s.controller.signal.aborted) throw new Error('Task stopped');
         } catch (e) { s.waited += Date.now() - s.waitSince; s.waitSince = 0; throw e; }
         return text(await new Promise((resolve) => {
-          const q = { id: randomUUID(), thread: s.thread, question: args.question, kind: args.kind,
+          const q = { id: randomUUID(), thread: s.thread, question: args.question, kind: args.kind, key,
             options: args.options ?? (args.kind === 'login' ? ['已完成，继续'] : []), at: new Date().toISOString(), session: s, resolve };
           q.timer = setTimeout(() => q.kind==='login'?suspend(q):finish(q, { cancelled: true, reason: '15 minute timeout' }), 15 * 60000);
           questions.set(q.id, q);
