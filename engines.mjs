@@ -15,7 +15,22 @@ const cut = (s) => strip(s).slice(0, 4000);
 export const isCodexWriterConflict = (error) => /thread-store conflict|already has an active writer/i.test(String(error ?? ''));
 // Codex snapshots its MCP tool list when a thread starts. Resuming that thread can drop
 // Power's dynamically injected tools, so replay Power's transcript into a fresh turn.
-export const sessionForTurn = (engine, savedSession) => engine === 'codex' ? null : savedSession ?? null;
+export const sessionForTurn = (engine, savedSession, {team = false} = {}) =>
+  engine === 'codex' || team ? null : savedSession ?? null;
+
+export function teamCheckpointPrompt(thread, job, latestReply) {
+  const previous = thread.teamInfo, current = job.team;
+  if (!previous || !current || previous.teamId !== current.teamId || previous.memberId !== current.memberId) return '';
+  if (thread.jobId !== job.id && (!current.taskId || previous.taskId !== current.taskId)) return '';
+  const task = thread.task;
+  const reply = String(task?.summary || latestReply || '');
+  const progress = reply.length > 1800 ? `${reply.slice(0, 600)}\n…\n${reply.slice(-1197)}` : reply;
+  const error = task?.error?.slice(0, 400);
+  const checks = (task?.checks || []).slice(-6).map(c => `- ${c.name.slice(0, 100)}: ${c.status}`);
+  if (!progress && !error && !checks.length) return '';
+  return ['\n\nPrevious attempt checkpoint (verify against the current worktree before acting):',
+    progress, error, ...checks].filter(Boolean).join('\n');
+}
 export const historyPrompt = (lines, text) => {
   const past = lines.slice(0, -1);
   if (!past.length) return text;

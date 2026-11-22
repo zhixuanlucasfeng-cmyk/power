@@ -109,3 +109,22 @@ test('owner can make a continuous lead review on request while assigned employee
  assert.ok(review.team.messageIds.includes(request.id));
  assert.ok(review.team.messageIds.includes(mail.id));
 });
+
+test('agents see a compact team status and can request one task with full logs',async t=>{
+ const {store,team,rows}=fixture(t);
+ const a=store.action(team.id,'lead',{action:'add',title:'A',prompt:'A long prior prompt',assignee:'a'});
+ await store.tick();
+ const finished=rows.find(j=>j.team.taskId===a.id);
+ const output='TEST ORIGINAL OUTPUT '.repeat(700);
+ Object.assign(finished,{status:'completed',verified:true,result:'Fixed it',checks:[{name:'unit',status:'passed',output}],dir:'/isolated/task-a'});
+ await store.tick();
+ const privateMail=store.action(team.id,'user',{action:'send',to:'b',text:'Separate message that does not belong in general status'});
+ const brief=store.action(team.id,'lead',{action:'status'});
+ assert.equal(brief.tasks[0].status,'completed');
+ assert.equal(brief.tasks[0].worktree,'/isolated/task-a');
+ assert.equal(brief.tasks[0].checkCount,1);
+ assert.doesNotMatch(JSON.stringify(brief),/TEST ORIGINAL OUTPUT|Separate message|A long prior prompt/);
+ assert.equal(store.action(team.id,'lead',{action:'status',taskId:a.id}).checks[0].output,output);
+ assert.equal(store.get(team.id).messages.find(m=>m.id===privateMail.id).text,privateMail.text);
+ assert.equal(store.get(team.id).tasks[0].checks[0].output,output);
+});

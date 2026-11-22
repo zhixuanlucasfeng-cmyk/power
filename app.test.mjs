@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDue } from './schedules.mjs';
-import { PARSERS, historyPrompt, isCodexMissingPowerTool, isCodexWriterConflict, sessionForTurn } from './engines.mjs';
+import { PARSERS, historyPrompt, isCodexMissingPowerTool, isCodexWriterConflict, sessionForTurn, teamCheckpointPrompt } from './engines.mjs';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const home = mkdtempSync(join(tmpdir(), 'power-e2e-'));
@@ -190,6 +190,23 @@ test('codex: missing Power MCP tools trigger a fresh-session retry', () => {
 test('codex: every Power turn starts fresh so dynamic MCP tools stay available', () => {
   assert.equal(sessionForTurn('codex', 'stale-codex-session'), null);
   assert.equal(sessionForTurn('claude', 'saved-claude-session'), 'saved-claude-session');
+});
+
+test('team turns start fresh and keep only a bounded checkpoint on retries', () => {
+  assert.equal(sessionForTurn('claude', 'bloated-session', {team:true}), null);
+  const current = {id:'new-job',team:{teamId:'t',memberId:'aki',taskId:'work'}};
+  const prior = {jobId:'old-job',teamInfo:{...current.team},task:{
+    status:'interrupted',summary:'Prior action marker '+ 'X'.repeat(40000),error:'aborted halfway',
+    checks:[{name:'existing test',status:'failed',output:'raw huge debug log'}],
+  }};
+  const note=teamCheckpointPrompt(prior,current,'too long '+ 'Y'.repeat(40000));
+  assert.match(note,/Prior action marker/);
+  assert.match(note,/existing test: failed/);
+  assert.doesNotMatch(note,/raw huge debug log|YYYYY/);
+  assert.ok(note.length<4000);
+  assert.equal(teamCheckpointPrompt(prior,{...current,team:{...current.team,taskId:'another'}},'unrelated'), '');
+  assert.equal(teamCheckpointPrompt(prior,{...current,team:{...current.team,memberId:'kishibe'}},'unrelated'), '');
+  assert.match(teamCheckpointPrompt({...prior,jobId:current.id,task:{status:'interrupted'}},current,'partial reply'),/partial reply/);
 });
 
 test('fresh turns retain the original thread objective alongside recent context', () => {

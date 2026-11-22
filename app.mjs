@@ -9,7 +9,7 @@ import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openMemory, memoryDir } from './memory.mjs';
-import { ADAPTERS, detect, engineChoices, findBin, historyPrompt, isCodexMissingPowerTool, isCodexWriterConflict, sessionForTurn, strip } from './engines.mjs';
+import { ADAPTERS, detect, engineChoices, findBin, historyPrompt, isCodexMissingPowerTool, isCodexWriterConflict, sessionForTurn, strip, teamCheckpointPrompt } from './engines.mjs';
 import { createScheduler } from './schedules.mjs';
 import { createTelegram } from './telegram.mjs';
 import { createBrowser } from './browser.mjs';
@@ -377,7 +377,7 @@ const teamRules = () => loadSettings().teamPrompt?.trim() || loadPack().team || 
 class ChatError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
 // Step 1: validate a message and set up its thread. Throws ChatError; does not run anything yet.
-function prepareChat(body, {resume=false,teamRun=false}={}) {
+function prepareChat(body, {resume=false,teamJob=null}={}) {
   const chars = allChars();
   const { thread, text } = body;
   if (!text?.trim()) throw new ChatError(400, 'bad request');
@@ -386,7 +386,8 @@ function prepareChat(body, {resume=false,teamRun=false}={}) {
   const t = thread ? loadThread(thread) : { id: randomUUID(), title: text.trim().slice(0, 40), events: [], sessions: {} };
   if(thread&&runnerAlive(t.runner))throw new ChatError(409,'旧执行进程仍在运行；请等待结束或在系统进程管理器停止后再继续');
   if(t.task?.checks?.some(c=>runnerAlive(c.runner)))throw new ChatError(409,'旧检查进程仍在运行；请先结束它再继续');
-  if(t.teamInfo&&!teamRun)throw new ChatError(409,'团队成员由共享队列调度，请从团队面板发送消息');
+  if(t.teamInfo&&!teamJob)throw new ChatError(409,'团队成员由共享队列调度，请从团队面板发送消息');
+  const checkpoint = teamJob ? teamCheckpointPrompt(t, teamJob, lastReply(t)) : '';
   t.sessions ??= {};
   if (!thread && Array.isArray(body.members)) { t.members = body.members.filter((m) => chars[m]).slice(0, 8); t.mode = body.mode === 'all' ? 'all' : 'auto'; }
   if (t.members) t.members = t.members.filter((m) => chars[m]);
@@ -400,9 +401,10 @@ function prepareChat(body, {resume=false,teamRun=false}={}) {
   // body.model === '' means "the agent's own default"; no model at all means "this character's default".
   const model = c?.engine === 'claude' ? body.model || c.model : body.model === '' ? undefined : picked ? picked.id : c?.model;
   const m = menu?.find((x) => x.id === model);
-  const effort = c?.engine === 'claude' ? body.effort || c.effort || 'medium'
+  let effort = c?.engine === 'claude' ? body.effort || c.effort || 'medium'
     : m ? (m.efforts.includes(body.effort) ? body.effort : m.efforts.includes(c.effort) ? c.effort : undefined) : undefined;
   if (c?.engine === 'claude' && (!MODELS[model] || !EFFORTS.has(effort))) throw new ChatError(400, 'bad model');
+  if (c?.engine === 'claude' && teamJob && ['high','xhigh','max'].includes(effort) && teams.isRoutineMessage(teamJob.team)) effort = 'medium';
   if (!thread && body.host && !group) { SSH.remoteArgs(body.host, body.dir, ['x']); t.host = body.host; t.dir = String(body.dir); } // remote chat: folder lives on that SSH host
   if (body.dir && !t.host) t.dir = body.dir;
   t.dir ??= loadSettings().defaultDir || homedir();
@@ -416,7 +418,7 @@ function prepareChat(body, {resume=false,teamRun=false}={}) {
   for(const [id,mode] of Object.entries(auth)){if((t.authModes[id]||'login')!==mode)delete t.sessions[id];t.authModes[id]=mode;}
   t.events.push({ t: 'user', d: text, char, model, effort, members: t.members, files: files.length ? files : undefined });
   saveThread(t);
-  return { t, chars, group, char, c, model, effort, text, files, rounds: body.rounds, source: body.source, resume, auth };
+  return { t, chars, group, char, c, model, effort, text, files, rounds: body.rounds, source: body.source, resume, auth, checkpoint };
 }
 
 const filesNote = (files) => (files?.length ? `\n\nAttached files (read them with your file tools; images too):\n${files.map((f) => `- ${f}`).join('\n')}` : '');
@@ -519,8 +521,9 @@ async function runChat(prep, sink = () => {}) {
     if (!group) {
       const execute=async()=>{
         const a = ADAPTERS[c.engine];
-        const session = a.session ? sessionForTurn(c.engine, t.sessions[char]) : null;
-        const prompt = (a.session && session ? text : withHistory(t, text)) + filesNote(files);
+        const session = a.session ? sessionForTurn(c.engine, t.sessions[char], {team:!!t.teamInfo}) : null;
+        const freshPrompt = () => t.teamInfo ? text + prep.checkpoint : withHistory(t, text);
+        const prompt = (session ? text : freshPrompt()) + filesNote(files);
         const attemptStart = t.events.length;
         let result = await runTurn(t, c, { prompt, session, model, effort, ask: text, files, character: char, auth: prep.auth[char] }, emit, hold);
         if (result.writerConflict || (session && result.missingPowerTool)) {
@@ -530,7 +533,7 @@ async function runChat(prep, sink = () => {}) {
           if (result.missingPowerTool) t.events.splice(attemptStart);
           delete t.sessions[char];
           emit({ t: 'wait', s: 0, who: `${display(c)} · 正在恢复会话` });
-          const retryPrompt = withHistory(t, text) + filesNote(files);
+          const retryPrompt = freshPrompt() + filesNote(files);
           result = await runTurn(t, c, { prompt: retryPrompt, session: null, model, effort, ask: text, files, character: char, auth: prep.auth[char] }, emit, hold);
           if (result.missingPowerTool) emit({ t: 'done', error: 'Power 工具仍未加载，请重新发送这条消息' });
         }
@@ -550,7 +553,8 @@ async function runChat(prep, sink = () => {}) {
           review:async()=>check(),
           repair:async()=>{
             const review=check();
-            const prompt=withHistory(t,`[Power verification follow-up]\nThe original task has already run. Complete only missing checks or delivery using task_result. Do not repeat sending, posting, purchases, deployments, or other external actions. Inspect existing results first. If work is actually incomplete, unsafe, or needs user input, report that and leave it incomplete. Never claim checks passed without running them. This is the only automatic follow-up.\nOriginal goal: ${t.task.goal}\nReview: ${review.reason}`);
+            const request=`[Power verification follow-up]\nThe original task has already run. Complete only missing checks or delivery using task_result. Do not repeat sending, posting, purchases, deployments, or other external actions. Inspect existing results first. If work is actually incomplete, unsafe, or needs user input, report that and leave it incomplete. Never claim checks passed without running them. This is the only automatic follow-up.\nOriginal goal: ${t.task.goal}\nReview: ${review.reason}`;
+            const prompt=t.teamInfo ? request + teamCheckpointPrompt(t,{id:t.jobId,team:t.teamInfo},lastReply(t)) : withHistory(t,request);
             const result=await runTurn(t,c,{prompt,session:null,model,effort,ask:text,files,character:char,auth:prep.auth[char]},emit,hold);
             child=null;if(result.error)throw Error(result.error);
             if(result.session&&ADAPTERS[c.engine].session&&c.engine!=='codex')t.sessions[char]=result.session;
@@ -681,7 +685,7 @@ const jobs = createJobs({home:HOME, workspaces, externalBusy:()=>control.busy(),
     if(job.childThread&&!existsSync(threadFile(job.childThread)))throw Error('原任务对话已丢失；请创建新任务，避免丢失上下文');
     const recovery=job.attempt>1?'这是一次中断后的继续。先检查原对话、当前文件和最近命令结果，确定哪些步骤已经完成。不要盲目重做发布、部署或其他外部操作；结果不确定时先核实。\n':'';
     const environment=job.environment==='docker'?`Build/test commands MUST use workspace(action="exec"); it runs inside this task's Docker container at /workspace. Do not run build/test commands with the host shell. The model CLI and other tools remain on the host, so this is NOT a full agent sandbox. Preview servers must listen on 0.0.0.0:3000. Git review stays on the host. Do not copy credentials into the container.`:'';
-    const prep=prepareChat({thread:job.childThread,char:job.char,dir:job.dir,text:`${recovery}Task: ${job.title}\n${job.prompt}\n\nThis is an independent Power background task. You are not alone: do not revert other agents' changes. Work only within your assigned responsibility. ${job.isolate?'Keep changes in this worktree for review; do not merge or delete it.':'This is a shared folder; avoid conflicting edits.'} ${environment} Do not delegate further.`},{teamRun:!!job.team});
+    const prep=prepareChat({thread:job.childThread,char:job.char,dir:job.dir,text:`${recovery}Task: ${job.title}\n${job.prompt}\n\nThis is an independent Power background task. You are not alone: do not revert other agents' changes. Work only within your assigned responsibility. ${job.isolate?'Keep changes in this worktree for review; do not merge or delete it.':'This is a shared folder; avoid conflicting edits.'} ${environment} Do not delegate further.`},{teamJob:job.team ? job : null});
     prep.t.parent=job.parent;prep.t.jobId=job.id;if(job.team)prep.t.teamInfo=job.team;saveThread(prep.t);const turnStart=prep.t.events.length-1;onThread(prep.t.id,turnStart);if(job.team)teams.attach(job.team,prep.t.id,job.dir,job.id);
     if(['cancelled','interrupted'].includes(job.status))return {error:'Cancelled'};
     let savedAt=0;
