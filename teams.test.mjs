@@ -84,3 +84,28 @@ test('owner enables CEO delegation scoped to one team and revokes delegated acce
  assert.equal(store.ceoTeam(),null);
  assert.throws(()=>store.authorize(actor('a'),'project_inventory'),/工具权限/);
 });
+
+test('owner can make a continuous lead review on request while assigned employees keep working', async t=>{
+ const {store,opts,rows}=fixture(t);
+ const team=store.create({name:'Projects',goal:'Review by request',dir:opts.home,lead:'makima',members:['a'],continuous:true});
+ const set={action:'lead_review_on_request',enabled:true};
+ assert.throws(()=>store.action(team.id,'makima',set),/用户/);
+ store.action(team.id,'user',set);
+ await store.tick();
+ const leadJob=rows.find(j=>j.team.teamId===team.id&&j.team.memberId==='makima');
+ Object.assign(leadJob,{status:'answered',verified:true});
+ const work=store.action(team.id,'user',{action:'add',title:'A',prompt:'Implement A',assignee:'a'});
+ await store.tick();
+ const employeeJob=rows.find(j=>j.team.taskId===work.id);
+ assert.ok(employeeJob);
+ Object.assign(employeeJob,{status:'completed',verified:true,result:'Tested'});
+ const mail=store.action(team.id,'a',{action:'send',to:'makima',text:'Weekly progress'});
+ await store.tick();
+ assert.equal(store.get(team.id).messages.find(m=>m.id===mail.id).status,'queued');
+ assert.equal(rows.filter(j=>j.team.teamId===team.id&&j.team.memberId==='makima').length,1);
+ const request=store.action(team.id,'user',{action:'send',to:'makima',text:'Review now'});
+ await store.tick();
+ const review=rows.findLast(j=>j.team.teamId===team.id&&j.team.memberId==='makima');
+ assert.ok(review.team.messageIds.includes(request.id));
+ assert.ok(review.team.messageIds.includes(mail.id));
+});
