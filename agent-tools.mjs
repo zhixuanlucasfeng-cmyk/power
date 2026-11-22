@@ -5,7 +5,7 @@ import { parseTool } from './power-tools.mjs';
 import { scopedFile } from './artifacts.mjs';
 import { cleanJunk, findFiles, openFile, systemCheck, tidyFolder } from './pc-tools.mjs';
 
-export function createAgentTools({ browser, home, uploads, scheduler, emit, notify, confirm, integrations, artifacts, image, review, jobs, characters, content, deployments, task, browserPreviews, resumeInput, teams, skillLibrary }) {
+export function createAgentTools({ browser, home, uploads, scheduler, emit, notify, confirm, integrations, artifacts, image, review, jobs, characters, content, deployments, task, browserPreviews, resumeInput, teams, skillLibrary, projectInventory }) {
   const sessions = new Map(), questions = new Map();
   const text = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] });
   const publicQuestion = ({ resolve, timer, session, key, ...q }) => q;
@@ -65,6 +65,10 @@ export function createAgentTools({ browser, home, uploads, scheduler, emit, noti
       if(s.teamInfo)teams.authorize(s.teamInfo,name);
       if(name==='team'){if(!s.teamInfo)throw Error('请先从工作台创建团队');return text(teams.action(s.teamInfo.teamId,s.teamInfo.memberId,args));}
       if(s.loginPending)throw Error('登录等待已保存；请结束本轮，用户回答后 Power 会继续。');
+      if (name === 'project_inventory') {
+        if (!s.teamInfo || !projectInventory) throw Error('项目盘点仅在已授权的团队工作会话中可用');
+        return text(projectInventory(teams.get(s.teamInfo.teamId).projectDirs));
+      }
       if (name === 'skill_library') {
         if (!skillLibrary) throw Error('共享技能库未启用');
         return text(args.name ? skillLibrary.read(args.name) : skillLibrary.list());

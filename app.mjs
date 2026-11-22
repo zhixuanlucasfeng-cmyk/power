@@ -677,9 +677,31 @@ const jobs = createJobs({home:HOME, workspaces, externalBusy:()=>control.busy(),
     return {text:tail.filter(e=>e.t==='text').map(e=>e.d).join('\n').slice(-20000),error:done?.error||(!done?'任务未产生完成记录，请检查对话后继续':null)};
   }});
 
-const control=createControlPanel({home:HOME,characters,resolveCharacter:id=>{const c=allChars()[id];return c?{...c,model:c.engine==='claude'?c.model:engineChoices()[c.engine]?.some(m=>m.id===c.model)?c.model:undefined,bin:binOf(c)}:null;},authFor:authMode,authEnvironment:(engine,mode)=>modelKeys.environment(engine,mode),teams:()=>teams.list(),externalBusy:()=>jobs.list().filter(j=>j.busy).length,notify:(title,body)=>notify(title,body)});
+const control=createControlPanel({home:HOME,characters,resolveCharacter:id=>{const c=allChars()[id];return c?{...c,model:c.engine==='claude'?c.model:engineChoices()[c.engine]?.some(m=>m.id===c.model)?c.model:undefined,bin:binOf(c)}:null;},authFor:authMode,authEnvironment:(engine,mode)=>modelKeys.environment(engine,mode),teams:()=>teams.list(),ceoAvailable:()=>!!teams.ceoTeam(),dispatchCeo:({requestId,text})=>{
+  const target=teams.ceoTeam();
+  if(!target)throw Error('没有已启用权限且正在调度的玛奇玛 CEO 团队');
+  const receipt=teams.action(target.id,'user',{action:'send',to:'makima',requestId,text});
+  return {id:receipt.id,thread:target.thread};
+},externalBusy:()=>jobs.list().filter(j=>j.busy).length,notify:(title,body)=>notify(title,body)});
 const imageTasks = new Map();
 const browserPreviews=createBrowserPreviews();
+function projectInventory(registered=[]) {
+  const root=join(homedir(),'Developer');
+  let folders=[];
+  if(existsSync(root)){
+    folders=readdirSync(root,{withFileTypes:true})
+      .filter(entry=>entry.isDirectory()&&!entry.name.startsWith('.'))
+      .map(entry=>join(root,entry.name));
+  }
+  return {root,projects:[...new Set([...folders,...registered])].sort().map(path=>({
+    path,registered:registered.includes(path),available:existsSync(path),git:existsSync(join(path,'.git')),
+    readme:readdirReadme(path),
+  }))};
+}
+function readdirReadme(path) {
+  try{return readdirSync(path).some(name=>/^readme(?:\.[^.]+)?$/i.test(name));}
+  catch{return false;}
+}
 const image = (args) => generateImage({bin:AGENTS.find(a=>a.engine==='codex')?.path,outputDir:join(HOME,'generated-images'),...args});
 const deployments=createDeployments({home:HOME,onUpdate:event=>{if(['active','failed','interrupted'].includes(event.status))notify('Power · '+event.title,event.status==='active'?'部署已完成':'部署需要检查，请查看项目日志');}});
 async function resumeLogin(q) {
@@ -708,7 +730,7 @@ async function resumeLogin(q) {
   agentTools.completeQuestion(q.id,{answer:q.answer,cancelled:false});
   void execution.catch(e=>notify('Power 登录继续失败',e.message,q.thread));
 }
-const agentTools = createAgentTools({ resumeInput:resumeLogin, browser, home: HOME, uploads: UPLOADS, scheduler, notify, confirm: requestApproval, skillLibrary,
+const agentTools = createAgentTools({ resumeInput:resumeLogin, browser, home: HOME, uploads: UPLOADS, scheduler, notify, confirm: requestApproval, skillLibrary, projectInventory,
   integrations, artifacts, image, review, jobs, characters, content, deployments, browserPreviews, teams,
   task:(s,args)=>{const active=running.get(s.thread);if(!active)throw Error('任务已停止');if(!active.thread.task&&args.action==='browser_check')return args.evidence;return taskAction({thread:active.thread,roots:[s.dir,UPLOADS,join(HOME,'browser-output'),join(HOME,'generated-images')],artifacts,emit:active.emit,signal:s.controller.signal},args);},
   emit: (thread, event) => {

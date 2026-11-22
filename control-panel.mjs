@@ -25,7 +25,7 @@ async function body(req){let data='';for await(const chunk of req){data+=chunk;i
 
 // This route is also used by a separate authenticated gateway. Never expose the
 // original Power API through that gateway: ordinary chats have different permissions.
-export function createControlPanel({home,characters,resolveCharacter,authFor=()=> 'login',authEnvironment=()=>process.env,teams=()=>[],externalBusy=()=>0,notify=()=>{},harness=startControlHarness,remoteFactory=createControlRemote,bridgeFactory=createGroupBridges,maxConcurrent=3}){
+export function createControlPanel({home,characters,resolveCharacter,authFor=()=> 'login',authEnvironment=()=>process.env,teams=()=>[],externalBusy=()=>0,notify=()=>{},harness=startControlHarness,remoteFactory=createControlRemote,bridgeFactory=createGroupBridges,ceoAvailable,dispatchCeo,maxConcurrent=3}){
  const dir=join(home,'control'),file=join(dir,'state.json');mkdirSync(dir,{recursive:true,mode:0o700});
  let db={projects:[],sessions:[]};
  if(existsSync(file)){try{db=JSON.parse(readFileSync(file,'utf8'));if(!Array.isArray(db.projects)||!Array.isArray(db.sessions))throw Error();}catch{throw fail('控制台状态损坏，原文件已保留：'+file);}}
@@ -151,7 +151,7 @@ export function createControlPanel({home,characters,resolveCharacter,authFor=()=
    throw fail('Method not allowed',405);
   }catch(e){if(!res.headersSent)json(res,e.status||400,{error:e.message});else res.end();return true;}
  }
- const group=createGroupChat({home,characters,resolveCharacter,authFor,authEnvironment,externalBusy:()=>active.size+externalBusy(),notify,harness,bridgeFactory});
+ const group=createGroupChat({home,characters,resolveCharacter,authFor,authEnvironment,externalBusy:()=>active.size+externalBusy(),notify,harness,bridgeFactory,ceoAvailable,dispatchCeo});
  const remote=remoteFactory({home,handle});
  return {state,action,handle,group,busy:()=>active.size+group.busy(),async close(){closing=true;clearInterval(tick);clearTimeout(publishing);const pending=[];for(const [id,a] of active){pending.push(a.finished);a.cancelled=true;const s=find(id);s.status='interrupted';s.error='服务关闭，核对后继续';rejectPending(id);a.stop();}for(const res of clients.keys())res.end();save();await Promise.all([group.close(),remote.close(),...pending]);}};
 }

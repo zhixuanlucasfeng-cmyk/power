@@ -86,3 +86,14 @@ test('usage-limit result requeues with retryAt instead of blocking, then retries
  const third=createJobs({home,stop:()=>{},run:async()=>({text:'ok'})});third.pump();await tick();
  assert.equal(third.list()[0].status,'completed');assert.equal(third.list()[0].attempt,2);
 });
+test('planned restart preserves the retry deadline of a job waiting for quota',async t=>{
+ const home=temp(t),path=join(home,'jobs.json'),retryAt=Date.now()+600000;
+ const scheduled={id:'scheduled',status:'interrupted',retryAt,error:'Power 正在关闭；工作目录和对话检查点已保留'};
+ writeFileSync(path,JSON.stringify([scheduled]));
+ const jobs=createJobs({home,run:()=>assert.fail('Quota wait is still active')});
+ jobs.pump();
+ assert.equal(jobs.list()[0].status,'queued');
+ await jobs.close();
+ assert.equal(JSON.parse(readFileSync(path,'utf8'))[0].retryAt,retryAt);
+ assert.equal(jobs.list()[0].status,'queued');
+});

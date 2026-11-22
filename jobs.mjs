@@ -5,6 +5,7 @@ import { git, repoRoot } from './review.mjs';
 export const LIMIT_RE=/hit your .*limit|out of usage|usage limit|rate limit/i;
 const LIMIT_RETRY_MS=30*60*1000; // ponytail: fixed 30 min poll; parse "resets 2pm (TZ)" if retries ever matter
 const terminal = j => ['completed','failed','cancelled','interrupted','blocked','skipped','waiting_user','needs_review','answered'].includes(j.status);
+const SHUTDOWN='Power 正在关闭；工作目录和对话检查点已保留';
 export function createJobs({ home, run, stop = () => {}, recover = () => null, beforeResume = () => {}, workspaces, onUpdate = () => {}, maxConcurrent = 3, externalBusy = () => 0 }) {
   const path = join(home,'jobs.json'), worktrees = join(home,'worktrees');
   mkdirSync(worktrees,{recursive:true,mode:0o700});
@@ -13,7 +14,10 @@ export function createJobs({ home, run, stop = () => {}, recover = () => null, b
     try { jobs=JSON.parse(readFileSync(path,'utf8')); if(!Array.isArray(jobs)||jobs.some(j=>!j?.id||!j.status))throw Error(); }
     catch { throw new Error('任务记录无法读取；原文件已保留，请检查 '+path); }
   }
-  for(const job of jobs) if(!terminal(job)&&!job.retryAt) {
+  for(const job of jobs) if(job.status==='interrupted'&&job.retryAt&&job.error===SHUTDOWN) {
+    job.status='queued';
+    job.error='等待模型额度重试';
+  } else if(!terminal(job)&&!job.retryAt) {
     let result;try{result=recover(job);}catch(e){job.status='interrupted';job.error='无法读取原对话，原文件已保留：'+e.message;continue;}
     Object.assign(job,result ? {status:job.team?(result.verified?result.status||'completed':'blocked'):result.error?'failed':'completed',result:result.text,error:result.error||null,verified:result.verified,checks:result.checks} : {status:'interrupted',error:'Power 重启中断了任务；检查已有结果后可继续，不会自动重放操作'});
   }
@@ -73,7 +77,7 @@ export function createJobs({ home, run, stop = () => {}, recover = () => null, b
   }
   return {
     pump,
-    async close(){stopping=true;for(const j of jobs.filter(x=>!terminal(x))){update(j,{status:'interrupted',error:'Power 正在关闭；工作目录和对话检查点已保留'});if(j.childThread)stop(j.childThread);}await Promise.allSettled(jobs.filter(j=>j.environment==='docker').map(j=>workspaces?.stop(j)));},
+    async close(){stopping=true;clearTimeout(retryTimer);for(const j of jobs.filter(x=>!terminal(x)&&!(x.status==='queued'&&x.retryAt))){update(j,{status:'interrupted',error:SHUTDOWN});if(j.childThread)stop(j.childThread);}await Promise.allSettled(jobs.filter(j=>j.environment==='docker').map(j=>workspaces?.stop(j)));},
     list:parent=>jobs.filter(j=>!parent||j.parent===parent).map(j=>({...structuredClone(j),busy:executing.has(j.id)||mutating.has(j.id)})),
     async start({parent,dir,char,tasks,isolate=true,environment='host',team,reuse}) {
       if(stopping)throw Error('Power 正在关闭');

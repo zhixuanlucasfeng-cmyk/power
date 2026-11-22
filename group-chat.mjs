@@ -39,7 +39,7 @@ function rowValues(schema,values){keys(values,schema.fields.map(f=>f.key));const
  }return out;}
 function sum(tool){if(!tool.schema.sum)return undefined;let total=0n;for(const r of tool.rows){const s=r.values[tool.schema.sum];if(s===undefined)continue;const [whole,fraction='']=String(s).replace(/^-/,'').split('.');total+=(String(s).startsWith('-')?-1n:1n)*(BigInt(whole)*1000000n+BigInt(fraction.padEnd(6,'0')));}const negative=total<0n;if(negative)total=-total;return (negative?'-':'')+String(total/1000000n)+(total%1000000n?'.'+String(total%1000000n).padStart(6,'0').replace(/0+$/,''):'');}
 
-export function createGroupChat({home,characters=()=>[],resolveCharacter,authFor=()=> 'login',authEnvironment=()=>process.env,externalBusy=()=>0,notify=()=>{},harness=startControlHarness,bridgeFactory}){
+export function createGroupChat({home,characters=()=>[],resolveCharacter,authFor=()=> 'login',authEnvironment=()=>process.env,externalBusy=()=>0,notify=()=>{},harness=startControlHarness,bridgeFactory,ceoAvailable=()=>false,dispatchCeo}){
  const directory=join(home,'rooms');mkdirSync(directory,{recursive:true,mode:0o700});chmodSync(directory,0o700);
  const rooms=new Map(),active=new Map(),replies=new Set(),bridgeSource=Symbol('bridgeSource');let closing=false,bridges;
  const save=room=>{const path=join(directory,room.id+'.json'),temp=path+'.tmp';writeFileSync(temp,JSON.stringify(room),{mode:0o600});chmodSync(temp,0o600);renameSync(temp,path);};
@@ -50,11 +50,11 @@ export function createGroupChat({home,characters=()=>[],resolveCharacter,authFor
  function auth(ctx){if(!admin(ctx)&&!(ctx?.scope==='chat'&&Array.isArray(ctx.roomIds)))throw fail('无群聊访问权限',403);}
  function find(id,ctx){auth(ctx);if(!admin(ctx)&&!ctx.roomIds.includes(id))throw fail('无此房间权限',403);const room=rooms.get(id);if(!room)throw fail('房间不存在',404);return room;}
  function host(ctx){auth(ctx);if(ctx?.local!==true)throw fail('仅主机可以修改房间或机器人配置',403);}
- function publicRoom(room){const {requests,...out}=clone(room);if(out.job){delete out.job.source;delete out.job.bridgeReplyClaimed;delete out.job.runner;}out.tools=out.tools.map(t=>({...t,...(t.schema.sum?{total:sum(t)}:{})}));return out;}
+ function publicRoom(room,{local=false}={}){const {requests,...out}=clone(room);for(const m of out.messages){delete m.requestId;if(!local)delete m.workThread;}if(out.job){delete out.job.source;delete out.job.bridgeReplyClaimed;delete out.job.runner;}out.tools=out.tools.map(t=>({...t,...(t.schema.sum?{total:sum(t)}:{})}));return out;}
  const chatClaude=()=>{const profile=allCharacters().find(c=>c.engine==='claude'&&!c.hidden);const c=profile&&character(profile.id);return c?.bin?{...c,id:profile.id}:null;};
  const chatCapable=c=>!!c&&!c.hidden&&(c.engine==='claude'?!!c.bin:!!chatClaude());
  const employeeDir=id=>join(home,'employees',id);
- function state(ctx={local:true}){auth(ctx);return {local:ctx.local===true,characters:allCharacters().map(profile=>{const c=character(profile.id)||profile,supported=chatCapable(c),name=c.name||profile.name,zh=c.zh||profile.zh||name.match(/\(([^)]+)\)/u)?.[1];return {id:profile.id,name,zh,engine:c.engine,role:c.role,supported,...(ctx.local===true?{workspace:employeeDir(profile.id)}:{}),...(c.engine!=='claude'&&supported?{chatEngine:'claude',reason:'群聊由已登录的 Claude CLI 扮演该角色；单聊任务仍使用原引擎'}:!supported?{reason:'此角色没有可用的无工具群聊引擎'}:{})};}),rooms:[...rooms.values()].filter(r=>admin(ctx)||ctx.roomIds.includes(r.id)).map(publicRoom),bridges:ctx.local===true?bridges?.list()||[]:[],capabilities:{tools:['text','number','date','boolean','select'],maxMembers:30,maxParticipants:3,maxConcurrent:3,noTools:true,supportedEngines:['claude','other-via-claude']}};}
+ function state(ctx={local:true}){auth(ctx);return {local:ctx.local===true,characters:allCharacters().map(profile=>{const c=character(profile.id)||profile,supported=chatCapable(c),name=c.name||profile.name,zh=c.zh||profile.zh||name.match(/\(([^)]+)\)/u)?.[1];return {id:profile.id,name,zh,engine:c.engine,role:c.role,supported,...(ctx.local===true?{workspace:employeeDir(profile.id)}:{}),...(c.engine!=='claude'&&supported?{chatEngine:'claude',reason:'群聊由已登录的 Claude CLI 扮演该角色；单聊任务仍使用原引擎'}:!supported?{reason:'此角色没有可用的无工具群聊引擎'}:{})};}),rooms:[...rooms.values()].filter(r=>admin(ctx)||ctx.roomIds.includes(r.id)).map(room=>publicRoom(room,ctx)),bridges:ctx.local===true?bridges?.list()||[]:[],capabilities:{ceoWork:ctx.local===true&&ceoAvailable(),tools:['text','number','date','boolean','select'],maxMembers:30,maxParticipants:3,maxConcurrent:3,noTools:true,supportedEngines:['claude','other-via-claude']}};}
  function members(ids){if(!Array.isArray(ids)||!ids.length||ids.length>30||new Set(ids).size!==ids.length)throw fail('请选择 1–30 个不同角色');for(const id of ids){if(!chatCapable(character(id)))throw fail('该角色没有可用的无工具群聊引擎');mkdirSync(employeeDir(id),{recursive:true,mode:0o700});}return [...ids];}
  function push(room,kind,value,extra={}){room.messages.push({id:randomUUID(),kind,text:value,created:now(),...extra});}
  function addTool(room,schema,source,char){if(room.tools.length>=30)throw fail('每房间最多 30 个工具');const tool={id:randomUUID(),schema:validateToolSchema(schema),rows:[],source,...(char?{char}:{})};room.tools.push(tool);return tool;}
@@ -104,6 +104,23 @@ export function createGroupChat({home,characters=()=>[],resolveCharacter,authFor
   if(['bridge_save','bridge_enable','bridge_remove'].includes(b.action)){host(ctx);if(!bridges)throw fail('机器人桥未配置',503);if(b.action==='bridge_save'){const {action,...config}=b;find(config.roomId,ctx);return bridges.save(config);}if(b.action==='bridge_enable'){if(typeof b.enabled!=='boolean')throw fail('enabled 必须是布尔值');return bridges.enable(b.id,b.enabled);}return bridges.remove(b.id);}
   const room=find(b.roomId||b.id,ctx);
   switch(b.action){
+   case 'ceo_work':{
+    host(ctx);
+    if(!room.members.includes('makima')||!dispatchCeo)throw fail('此群无法交给玛奇玛工作');
+    const message=text(b.text,12000),requestId=text(b.requestId,36);
+    if(!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requestId))throw fail('无效的工作请求编号');
+    const previous=room.messages.find(m=>m.source==='ceo-request'&&m.requestId===requestId);
+    if(previous){
+      if(previous.text!==message)throw fail('工作请求编号已被使用',409);
+      return {duplicate:true};
+    }
+    if(room.messages.length>1996)throw fail('房间记录达到上限，请导出并新建房间');
+    const receipt=dispatchCeo({requestId:'ceo-room:'+room.id+':'+requestId,text:message});
+    push(room,'user',message,{source:'ceo-request',requestId});
+    push(room,'system','已交给玛奇玛工作队列，可在团队或她的工作对话查看进展。',{...(receipt.thread?{workThread:receipt.thread}:{})});
+    save(room);
+    return {id:receipt.id};
+   }
    case 'room_update':{host(ctx);if(active.has(room.id)||pending.has(room.job?.status)||runnerAlive(room.job?.runner))throw fail('请等待本轮结束后修改房间',409);const title=b.title===undefined?room.title:label(b.title),ids=b.members===undefined?room.members:members(b.members),mode=b.mode??room.mode;if(!['auto','all'].includes(mode))throw fail('无效模式');Object.assign(room,{title,members:ids,mode});break;}
    case 'send':{
     const requestId=text(b.requestId,200),message=text(b.text,24000);const existing=room.requests.find(r=>r.id===requestId);if(existing){if(existing.text!==message)throw fail('requestId 已用于另一条消息',409);return {duplicate:true,job:existing.jobId===room.job?.id?publicRoom(room).job:{id:existing.jobId,status:existing.status||'completed'},room:publicRoom(room)};}
@@ -118,7 +135,7 @@ export function createGroupChat({home,characters=()=>[],resolveCharacter,authFor
    case 'tool_add':{const tool=addTool(room,b.schema,'template');save(room);return clone(tool);}
    case 'tool_row':{const tool=room.tools.find(t=>t.id===b.toolId);if(!tool)throw fail('工具不存在',404);if(tool.rows.length>=1000)throw fail('每工具最多 1000 条记录');const row={id:randomUUID(),values:rowValues(tool.schema,b.values),created:now()};tool.rows.push(row);save(room);return clone(row);}
    case 'tool_delete_row':{const tool=room.tools.find(t=>t.id===b.toolId);if(!tool)throw fail('工具不存在',404);const i=tool.rows.findIndex(r=>r.id===b.rowId);if(i<0)throw fail('记录不存在',404);tool.rows.splice(i,1);break;}
-   case 'export':return {filename:'power-room-'+room.id+'.json',room:publicRoom(room)};
+   case 'export':return {filename:'power-room-'+room.id+'.json',room:publicRoom(room,ctx)};
    default:throw fail('未知群聊操作');
   }
   save(room);return publicRoom(room);

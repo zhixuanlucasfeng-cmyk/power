@@ -12,6 +12,27 @@ function setup(t,options={}){const home=options.home||mkdtempSync(join(tmpdir(),
 const room=(group,members=['a'],mode='all')=>group.action({action:'room_create',title:'房间',members,mode},owner);
 async function settled(group,id,status='completed'){for(let i=0;i<100;i++){const r=group.state(owner).rooms.find(r=>r.id===id);if(r.job?.status===status&&group.busy()===0)return r;await wait(5);}assert.fail('任务未达到 '+status);}
 
+test('CEO work hands off a local request once and never dispatches for a remote room member',async t=>{
+ const makima={id:'makima',name:'Makima',engine:'claude',bin:'fake'}, calls=[];
+ const {group}=setup(t,{characters:()=>[...chars,makima],resolveCharacter:id=>[...chars,makima].find(c=>c.id===id),
+  ceoAvailable:()=>true,dispatchCeo:input=>{calls.push(input);return {id:'mail',thread:'thread'};},harness:()=>assert.fail('Ordinary chat engine should not handle this request')});
+ const r=await room(group,['makima','a']), other=await room(group);
+ const action={action:'ceo_work',roomId:r.id,text:'List the registered projects',requestId:'12345678-1234-1234-1234-123456789012'};
+ const remote={local:false,scope:'chat',roomIds:[r.id]};
+ assert.equal(group.state(remote).capabilities.ceoWork,false);
+ await assert.rejects(group.action(action,remote),{status:403});
+ await assert.rejects(group.action({...action,roomId:other.id},owner),/无法交给/);
+ assert.deepEqual(await group.action(action,owner),{id:'mail'});
+ assert.deepEqual(await group.action(action,owner),{duplicate:true});
+ await assert.rejects(group.action({...action,text:'different'},owner),{status:409});
+ assert.equal(calls.length,1);
+ const current=group.state(owner).rooms.find(x=>x.id===r.id);
+ assert.equal(current.job,null);
+ assert.equal(current.messages.length,2);
+ assert.equal(current.messages[1].workThread,'thread');
+ assert.equal(group.state(remote).rooms[0].messages[1].workThread,undefined);
+});
+
 test('room-scoped permission checks, host-only config, exact HTTP paths and private exports',async t=>{
  const {group}=setup(t,{harness:fake([]),bridgeFactory:()=>({list:()=>[{id:'secret-bridge'}],close:async()=>{}})});const a=await room(group),b=await room(group);const ctx={local:false,scope:'chat',roomIds:[a.id]};
  assert.deepEqual(group.state(ctx).rooms.map(r=>r.id),[a.id]);assert.deepEqual(group.state(ctx).bridges,[]);assert.deepEqual(group.state({scope:'control'}).bridges,[]);

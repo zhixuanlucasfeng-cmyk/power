@@ -1687,7 +1687,7 @@ $('#tree').onclick = async (e) => {
   else if (act === 'rescan') { el.textContent = '扫描中…'; META = await (await fetch('/api/meta?rescan=1')).json(); await loadThreads(); }
 };
 
-let activeRoomId = null, roomRenderKey = '', roomPending = null;
+let activeRoomId = null, roomRenderKey = '', roomPending = null, roomSending = false;
 function leaveRoom() {
   activeRoomId = null; roomRenderKey = ''; roomPending = null;
   document.body.classList.remove('room-chat', 'room-create');
@@ -1732,15 +1732,20 @@ async function openRoom(id) {
   const view = ++chatView; leaveRoom(); activeRoomId = id; cur = null; group = null; setBusy(false);
   localStorage.setItem('powerRoomId', id); document.body.classList.add('room-chat');
   $('#chat').innerHTML = '<p class="room-empty">正在打开群聊…</p>'; $('#input').value = ''; grow(); renderTree();
-  $('#chat').onclick = e => { if (e.target.closest('[data-room-resume]')) void roomAction('resume',{roomId:id}).then(() => refreshRoom(view)).catch(error => { $('#hint').textContent = error.message; }); };
+  $('#chat').onclick = e => {
+    const work = e.target.closest('[data-ceo-thread]');
+    if (work) { void open(work.dataset.ceoThread); return; }
+    if (e.target.closest('[data-room-resume]')) void roomAction('resume',{roomId:id}).then(() => refreshRoom(view)).catch(error => { $('#hint').textContent = error.message; });
+  };
   await refreshRoom(view); void roomAction('read',{roomId:id}).then(() => refreshRoom(view)).catch(() => {}); $('#input').focus();
 }
-function renderRoom(room) {
+function renderRoom(room, ceoWork) {
   const members = room.members, job = room.job;
   $('#hb').outerHTML = `<span id="hb" class="stack big">${members.slice(0,4).map(m => badge(m,true)).join('')}</span>`;
   $('#hn').textContent = room.title; $('#hr').textContent = members.map(nm).join('、');
   $('#model').hidden = $('#effort').hidden = true;
   $('#mchips').innerHTML = members.map(m => `<span class="mchip" data-mention="${esc(m)}" style="--k:${look(m).k}">@${esc(nm(m))}</span>`).join('');
+  if (ceoWork && members.includes('makima')) $('#mchips').insertAdjacentHTML('beforeend','<button type="button" class="mini" data-ceo-work>交给玛奇玛执行</button>');
   const running = ['queued','routing','running'].includes(job?.status);
   setBusy(running); $('#send').disabled = job?.status === 'interrupted';
   const key = JSON.stringify([room.id,room.messages,job]); if (roomRenderKey === key) return; roomRenderKey = key;
@@ -1750,7 +1755,7 @@ function renderRoom(room) {
     ? `<div class="urow"><div class="user">${esc(m.text.replace(/^我:\s*/,''))}</div>${badge('me',true)}</div>`
     : m.kind === 'assistant'
       ? `<div class="row" style="--k:${look(m.char).k}">${badge(m.char,true)}<div class="body"><div class="name"><b>${esc(nm(m.char))}</b></div><div class="text">${md(m.text)}</div></div></div>`
-      : `<div class="meta">${esc(m.text)}</div>`).join('') || '<p class="room-empty">给群里的员工发第一条消息。可以先点下面的 @成员。</p>';
+      : `<div class="meta">${esc(m.text)} ${m.workThread?`<button type="button" class="mini" data-ceo-thread="${esc(m.workThread)}">查看工作对话</button>`:''}</div>`).join('') || '<p class="room-empty">给群里的员工发第一条消息。可以先点下面的 @成员。</p>';
   if (job) chat.insertAdjacentHTML('beforeend', `<div class="room-status meta" role="status">${esc(state)}${job.activeChar?' · '+esc(nm(job.activeChar)):''}${job.error?' · '+esc(job.error):''}${['failed','cancelled','interrupted'].includes(job.status)?'<button type="button" data-room-resume>继续未完成部分</button>':''}</div>`);
   if (atBottom) chat.scrollTop = chat.scrollHeight;
 }
@@ -1760,17 +1765,28 @@ async function refreshRoom(view = chatView) {
     const response = await fetch('/api/group/state'); if (!response.ok) throw Error('群聊连接中断');
     const state = await response.json(); if (view !== chatView || !activeRoomId) return;
     GROUP_ROOMS = state.rooms; const room = state.rooms.find(r => r.id === activeRoomId);
-    if (!room) throw Error('这个群聊已不存在'); renderRoom(room); renderTree();
+    if (!room) throw Error('这个群聊已不存在'); renderRoom(room, state.capabilities?.ceoWork); renderTree();
   } catch (error) { if (view === chatView) $('#hint').textContent = error.message; }
 }
-async function sendRoom() {
+async function sendRoom(ceo = false) {
   const id = activeRoomId; if (!id) return;
-  if (busy) { try { await roomAction('stop',{roomId:id}); await refreshRoom(); } catch (error) { $('#hint').textContent = error.message; } return; }
-  const text = $('#input').value.trim(); if (!text) return;
-  if (!roomPending || roomPending.text !== text || roomPending.roomId !== id) roomPending = {roomId:id,text,requestId:crypto.randomUUID()};
-  $('#send').disabled = true;
-  try { await roomAction('send',{...roomPending,text:'我: '+text}); roomPending = null; $('#input').value = ''; grow(); await refreshRoom(); }
-  catch (error) { $('#hint').textContent = error.message; $('#send').disabled = false; }
+  if (roomSending) return;
+  if (busy && !ceo) { try { await roomAction('stop',{roomId:id}); await refreshRoom(); } catch (error) { $('#hint').textContent = error.message; } return; }
+  const view = chatView, draft = $('#input').value;
+  const text = ceo ? draft.trim().replace(/^@(?:makima|玛奇玛)\s+/i,'') : draft.trim();
+  if (!text) { if(ceo)$('#input').focus(); return; }
+  const action = ceo ? 'ceo_work' : 'send';
+  if (!roomPending || roomPending.text !== text || roomPending.roomId !== id || roomPending.action !== action) roomPending = {roomId:id,text,action,requestId:crypto.randomUUID()};
+  roomSending = true; $('#send').disabled = true;
+  try {
+    await roomAction(action,{...roomPending,text:ceo ? text : '我: '+text});
+    if (view !== chatView) return;
+    roomPending = null;
+    if ($('#input').value === draft) { $('#input').value = ''; grow(); }
+    await refreshRoom(view);
+  }
+  catch (error) { if(view===chatView)$('#hint').textContent = error.message; }
+  finally { roomSending = false; if(view===chatView)$('#send').disabled = GROUP_ROOMS.find(r=>r.id===id)?.job?.status === 'interrupted'; }
 }
 setInterval(() => { if (activeRoomId && !document.hidden) void refreshRoom(); }, 2500);
 
@@ -2026,7 +2042,7 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
   $('#input').addEventListener('paste', (e) => { const fs = [...(e.clipboardData?.files ?? [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
   $('#composer').addEventListener('dragover', (e) => e.preventDefault());
   $('#composer').addEventListener('drop', (e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); addFiles([...e.dataTransfer.files]); } });
-  $('#mchips').onclick = (e) => { const n = e.target.dataset?.mention; if (!n) return; const i = $('#input'); i.value = `@${n} ` + i.value.replace(/^@\S+\s*/, ''); i.focus(); };
+  $('#mchips').onclick = (e) => { if(e.target.closest('[data-ceo-work]')){void sendRoom(true);return;} const n = e.target.dataset?.mention; if (!n) return; const i = $('#input'); i.value = `@${n} ` + i.value.replace(/^@\S+\s*/, ''); i.focus(); };
   setDir(dir);
   // Right side holds one panel at a time: 记忆本 or 恶魔契约.
   const memOpen = (o) => { if (o) pactOpen(false); document.body.classList.toggle('memopen', o); $('#memt').classList.toggle('on', o); try { localStorage.setItem('mem', o ? '1' : ''); } catch {} if (o) loadMem(); };

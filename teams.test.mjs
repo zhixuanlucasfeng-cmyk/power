@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
 const mod=await import('./teams.mjs').catch(()=>({}));
-function fixture(t){assert.equal(typeof mod.createTeams,'function');const home=mkdtempSync(join(tmpdir(),'power-teams-'));let rows=[];const jobs={list:()=>structuredClone(rows),start:async x=>{const j={id:'job'+rows.length,status:'queued',team:x.team,dir:x.dir,childThread:'thread'+rows.length};rows.push(j);return [j];},cancel:id=>{rows.find(x=>x.id===id).status='cancelled';}};const opts={home,jobs:()=>jobs,characters:()=>['lead','a','b'].map(id=>({id}))};const store=mod.createTeams(opts);t.after(()=>{store.close();rmSync(home,{recursive:true,force:true});});const team=store.create({name:'Demo',goal:'Build and verify',dir:home,isolate:false,lead:'lead',members:['a','b']});return {store,team,rows,opts};}
+function fixture(t){assert.equal(typeof mod.createTeams,'function');const home=mkdtempSync(join(tmpdir(),'power-teams-'));let rows=[];const jobs={list:()=>structuredClone(rows),start:async x=>{const j={id:'job'+rows.length,status:'queued',team:x.team,dir:x.dir,childThread:'thread'+rows.length};rows.push(j);return [j];},cancel:id=>{rows.find(x=>x.id===id).status='cancelled';}};const opts={home,jobs:()=>jobs,characters:()=>['lead','a','b','makima'].map(id=>({id}))};const store=mod.createTeams(opts);t.after(()=>{store.close();rmSync(home,{recursive:true,force:true});});const team=store.create({name:'Demo',goal:'Build and verify',dir:home,isolate:false,lead:'lead',members:['a','b']});return {store,team,rows,opts};}
 test('dependencies and claims reject invalid graphs, cross-member writes and double ownership',t=>{const {store,team}=fixture(t);const a=store.action(team.id,'lead',{action:'add',title:'A',prompt:'do A',assignee:'a'});const b=store.action(team.id,'lead',{action:'add',title:'B',prompt:'do B',dependencies:[a.id]});assert.throws(()=>store.action(team.id,'lead',{action:'update',taskId:a.id,dependencies:[b.id]}),/循环/);assert.throws(()=>store.action(team.id,'a',{action:'add',title:'bad',prompt:'bad'}),/队长/);assert.throws(()=>store.action(team.id,'b',{action:'claim',taskId:a.id}),/指定/);store.action(team.id,'a',{action:'claim',taskId:a.id});assert.throws(()=>store.action(team.id,'a',{action:'claim',taskId:a.id}),/认领/);assert.throws(()=>store.action(team.id,'b',{action:'claim',taskId:b.id}),/依赖/);assert.throws(()=>store.action(team.id,'outsider',{action:'status'}),/成员/);});
 test('mailboxes deliver to recipient, deduplicate ids and reject acknowledgments by another member',t=>{const {store,team}=fixture(t);const args={action:'send',to:'b',text:'hello',requestId:'unique'};const m=store.action(team.id,'a',args);assert.equal(store.action(team.id,'a',args).id,m.id);assert.equal(store.action(team.id,'b',{action:'inbox'}).filter(x=>x.id===m.id).length,1);assert.equal(store.action(team.id,'a',{action:'inbox'}).length,0);assert.throws(()=>store.action(team.id,'a',{action:'ack',messageIds:[m.id]}),/收件人/);store.action(team.id,'b',{action:'ack',messageIds:[m.id]});assert.equal(store.action(team.id,'b',{action:'inbox'}).length,0);});
 test('single service lock, pause and restart preserve state without replaying work',async t=>{const {store,team,opts,rows}=fixture(t);assert.throws(()=>mod.createTeams(opts),/占用/);store.action(team.id,'user',{action:'pause'});await store.tick();assert.equal(rows.length,0);store.action(team.id,'user',{action:'continue'});await Promise.all([store.tick(),store.tick()]);assert.equal(rows.length,1);store.close();const next=mod.createTeams(opts);t.after(()=>next.close());await next.tick();assert.equal(rows.length,1);assert.equal(next.get(team.id).status,'paused');});
@@ -59,4 +59,28 @@ test('continuous team: idle CEO is nudged once per interval and a blocked member
  const x=store.action(team.id,'lead',{action:'add',title:'A',prompt:'A',assignee:'a'});await store.tick();const aj=rows.find(j=>j.team.taskId===x.id);aj.status='failed';await store.tick();
  assert.equal(store.get(team.id).members.find(m=>m.id==='a').state,'blocked');
  const y=store.action(team.id,'lead',{action:'add',title:'B',prompt:'B',assignee:'a'});await store.tick();assert.ok(rows.some(j=>j.team.taskId===y.id));
+});
+test('owner enables CEO delegation scoped to one team and revokes delegated access',t=>{
+ const {store,opts}=fixture(t);
+ const team=store.create({name:'Company',goal:'Run projects',dir:opts.home,lead:'makima',members:['a','b'],continuous:true});
+ const grant={action:'grant_tools',memberId:'a',tools:['project_inventory']};
+ const actor=memberId=>({teamId:team.id,memberId});
+ assert.throws(()=>store.action(team.id,'makima',grant),/未获/);
+ assert.throws(()=>store.action(team.id,'makima',{action:'ceo_access',enabled:true}),/本机用户/);
+ store.action(team.id,'user',{action:'ceo_access',enabled:true});
+ assert.equal(store.ceoTeam().id,team.id);
+ store.authorize(actor('makima'),'project_inventory');
+ assert.throws(()=>store.action(team.id,'a',grant),/未获/);
+ assert.throws(()=>store.action(team.id,'makima',{...grant,memberId:'lead'}),/成员/);
+ assert.throws(()=>store.action(team.id,'makima',{...grant,tools:['connector']}),/可委派/);
+ store.action(team.id,'makima',grant);
+ store.authorize(actor('a'),'project_inventory');
+ assert.throws(()=>store.authorize(actor('b'),'project_inventory'),/工具权限/);
+ assert.equal(store.get(team.id).permissionHistory[0].actor,'makima');
+ store.action(team.id,'makima',{...grant,action:'revoke_tools'});
+ assert.throws(()=>store.authorize(actor('a'),'project_inventory'),/工具权限/);
+ store.action(team.id,'makima',grant);
+ store.action(team.id,'user',{action:'ceo_access',enabled:false});
+ assert.equal(store.ceoTeam(),null);
+ assert.throws(()=>store.authorize(actor('a'),'project_inventory'),/工具权限/);
 });
