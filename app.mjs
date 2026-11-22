@@ -17,7 +17,7 @@ import { createAgentTools } from './agent-tools.mjs';
 import { createIntegrations } from './integrations.mjs';
 import { createArtifacts, scopedFile } from './artifacts.mjs';
 import { createReview } from './review.mjs';
-import { createJobs } from './jobs.mjs';
+import { createJobs, LIMIT_RE } from './jobs.mjs';
 import { usage } from './usage.mjs';
 import * as GH from './github.mjs';
 import { transcribe } from './dictate.mjs';
@@ -655,6 +655,7 @@ const jobs = createJobs({home:HOME, workspaces, externalBusy:()=>control.busy(),
     let savedAt=0;
     await runChat(prep,()=>{if(Date.now()-savedAt>1000){savedAt=Date.now();saveThread(prep.t);onCheckpoint({at:new Date().toISOString(),eventCount:prep.t.events.length,text:lastReply(prep.t).slice(-4000)});}});
     const tail=prep.t.events.slice(turnStart),done=tail.findLast(e=>e.t==='done');
+    if(LIMIT_RE.test(done?.error||''))return {limited:done.error};
     if(job.team){const task=prep.t.task,verified=!!task&&(job.team.kind==='message'?['completed','answered','skipped'].includes(task.status):task.kind==='work'&&task.status==='completed');return {text:task?.summary||lastReply(prep.t),status:verified?task.status:task?.status==='waiting_user'?'waiting_user':'blocked',verified,checks:task?.checks||[],error:verified?null:task?.error||'任务没有经过验证的交付'};}
     return {text:tail.filter(e=>e.t==='text').map(e=>e.d).join('\n').slice(-20000),error:done?.error||(!done?'任务未产生完成记录，请检查对话后继续':null)};
   }});

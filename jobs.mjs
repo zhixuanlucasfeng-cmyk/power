@@ -2,6 +2,8 @@ import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync, realpat
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { git, repoRoot } from './review.mjs';
+export const LIMIT_RE=/hit your .*limit|out of usage|usage limit|rate limit/i;
+const LIMIT_RETRY_MS=30*60*1000; // ponytail: fixed 30 min poll; parse "resets 2pm (TZ)" if retries ever matter
 const terminal = j => ['completed','failed','cancelled','interrupted','blocked','skipped','waiting_user','needs_review','answered'].includes(j.status);
 export function createJobs({ home, run, stop = () => {}, recover = () => null, beforeResume = () => {}, workspaces, onUpdate = () => {}, maxConcurrent = 3, externalBusy = () => 0 }) {
   const path = join(home,'jobs.json'), worktrees = join(home,'worktrees');
@@ -11,12 +13,12 @@ export function createJobs({ home, run, stop = () => {}, recover = () => null, b
     try { jobs=JSON.parse(readFileSync(path,'utf8')); if(!Array.isArray(jobs)||jobs.some(j=>!j?.id||!j.status))throw Error(); }
     catch { throw new Error('任务记录无法读取；原文件已保留，请检查 '+path); }
   }
-  for(const job of jobs) if(!terminal(job)) {
+  for(const job of jobs) if(!terminal(job)&&!job.retryAt) {
     let result;try{result=recover(job);}catch(e){job.status='interrupted';job.error='无法读取原对话，原文件已保留：'+e.message;continue;}
     Object.assign(job,result ? {status:job.team?(result.verified?result.status||'completed':'blocked'):result.error?'failed':'completed',result:result.text,error:result.error||null,verified:result.verified,checks:result.checks} : {status:'interrupted',error:'Power 重启中断了任务；检查已有结果后可继续，不会自动重放操作'});
   }
   const executing=new Set(),mutating=new Map();
-  let pumping=false,stopping=false;
+  let pumping=false,stopping=false,retryTimer;
   const save=()=>{const tmp=path+'.tmp';writeFileSync(tmp,JSON.stringify(jobs),{mode:0o600});renameSync(tmp,path);};
   const publish=job=>{try{onUpdate(structuredClone(job));}catch(e){console.error('Task notification failed:',e.message);}};
   const update=(job,patch)=>{
@@ -51,6 +53,8 @@ export function createJobs({ home, run, stop = () => {}, recover = () => null, b
         update(job,{childThread:thread,turnStart});
         if(terminal(job))stop(thread);
       },checkpoint=>{if(!terminal(job))update(job,{checkpoint});});
+      // Subscription quota ran out: wait and retry the same job instead of reporting it blocked.
+      if(result.limited&&!terminal(job)){update(job,{status:'queued',attempt:(job.attempt||1)+1,retryAt:Date.now()+LIMIT_RETRY_MS,error:'额度用完，30 分钟后自动重试：'+result.limited});return;}
       // Preserve real partial output even after cancellation, without changing its status.
       update(job,{...(!terminal(job)?{status:job.team?(result.status||'blocked'):result.error?'failed':'completed'}:{}),result:result.text||'',verified:result.verified,checks:result.checks,...(!terminal(job)?{error:result.error||null}:{})});
     } catch(e) { if(!terminal(job))update(job,{status:'failed',error:String(e.message).slice(0,1000)}); }
@@ -61,8 +65,10 @@ export function createJobs({ home, run, stop = () => {}, recover = () => null, b
   }
   function pump() {
     if(pumping||stopping)return;pumping=true;
-    try {while(executing.size+externalBusy()<maxConcurrent){const j=jobs.find(x=>x.status==='queued');if(!j)break;executing.add(j.id);update(j,{status:'starting'});void execute(j);}}
+    try {while(executing.size+externalBusy()<maxConcurrent){const j=jobs.find(x=>x.status==='queued'&&!(x.retryAt>Date.now()));if(!j)break;executing.add(j.id);update(j,{status:'starting',retryAt:null});void execute(j);}}
     finally {pumping=false;}
+    const next=Math.min(...jobs.filter(x=>x.status==='queued'&&x.retryAt>Date.now()).map(x=>x.retryAt));
+    if(next<Infinity){clearTimeout(retryTimer);retryTimer=setTimeout(pump,next-Date.now()+1000);retryTimer.unref?.();}
   }
   return {
     pump,

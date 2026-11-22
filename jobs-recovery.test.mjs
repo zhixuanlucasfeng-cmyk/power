@@ -61,3 +61,14 @@ test('host-only team dispatch supports bounded long goals while ordinary jobs re
  const prompt='a'.repeat(20000);await jobs.start({dir:home,isolate:false,tasks:[{prompt}],team:{teamId:'t',memberId:'a'}});
  await assert.rejects(jobs.start({dir:home,isolate:false,tasks:[{prompt}]}));await tick();
 });
+test('usage-limit result requeues with retryAt instead of blocking, then retries',async t=>{
+ const home=temp(t);let runs=0;
+ const jobs=createJobs({home,stop:()=>{},run:async()=>++runs===1?{limited:"You've hit your 5-hour limit"}:{text:'ok'}});
+ const [j]=await jobs.start({parent:'p',dir:home,isolate:false,tasks:[{prompt:'x'}]});await tick();
+ let s=jobs.list()[0];assert.equal(s.status,'queued');assert.ok(s.retryAt>Date.now());assert.equal(runs,1);
+ const again=createJobs({home,stop:()=>{},run:async()=>({text:'ok'}),recover:()=>{throw Error('must not recover a waiting job');}});
+ assert.equal(again.list()[0].status,'queued');
+ s.retryAt=0;writeFileSync(join(home,'jobs.json'),JSON.stringify([{...s,retryAt:Date.now()-1}]));
+ const third=createJobs({home,stop:()=>{},run:async()=>({text:'ok'})});third.pump();await tick();
+ assert.equal(third.list()[0].status,'completed');assert.equal(third.list()[0].attempt,2);
+});
