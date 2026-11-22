@@ -2016,8 +2016,20 @@ function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height
   };
   // Plan limits with reset times (Orca-style usage), refreshed every minute.
   const resetIn=t=>{if(!t)return'';const m=Math.max(0,(t-Date.now())/60000);return m<60?Math.round(m)+' 分钟后重置':m<1440?Math.round(m/60)+' 小时后重置':Math.round(m/1440)+' 天后重置';};
-  const meter=(l,w)=>w?`<div class="meter" title="${resetIn(w.resetsAt)}"><span>${l}</span><i><b style="width:${Math.min(100,w.usedPercent)}%" class="${w.usedPercent>=80?'hot':''}"></b></i><em>${Math.round(w.usedPercent)}%</em></div>`:'';
-  const loadUsage=()=>fetch('/api/usage').then(r=>r.json()).then(u=>{const c=u.claude,x=u.codex;document.querySelector('#usage').innerHTML=(c.error?'':meter('Claude 5h',c.fiveHour)+meter('Claude 周',c.week))+(x.error?'':meter('Codex 周',x.primary));}).catch(()=>{});
+  const meter=(l,w)=> {
+    if(!w)return '';
+    const known=Number.isFinite(w.usedPercent),blocked=w.status==='rejected';
+    const percent=known?Math.min(100,Math.max(0,w.usedPercent)):0;
+    const footer=blocked?resetIn(w.resetsAt):w.source==='cached'?'状态栏缓存':'';
+    const age=w.observedAt?new Date(w.observedAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'';
+    const note=[w.source==='live'?'Claude CLI 最新状态':w.source==='cached'?'状态栏缓存':'',age,resetIn(w.resetsAt)].filter(Boolean).join(' · ');
+    return `<div class="meter" title="${esc(note)}"><span>${l}</span><i><b style="width:${percent}%" class="${blocked||percent>=80?'hot':''}"></b></i><em>${blocked?'已限额':known?Math.round(w.usedPercent)+'%':'—'}</em>${footer?`<small style="grid-column:1/-1">${esc(footer)}</small>`:''}</div>`;
+  };
+  const loadUsage=()=>fetch('/api/usage').then(r=>r.json()).then(u=>{
+    const c=u.claude,x=u.codex;
+    const claude=meter('Claude 5h',c.fiveHour)+meter('Claude 周',c.week);
+    $('#usage').innerHTML=(claude||'<small>Claude 额度 · 等待新状态</small>')+(x.error?'':meter('Codex 周',x.primary));
+  }).catch(()=>{});
   loadUsage();setInterval(loadUsage,60000);
   // Dictation: record, transcribe locally (whisper.cpp), insert at the cursor.
   let rec=null;const micSay=t=>{$('#hint').textContent=t;};

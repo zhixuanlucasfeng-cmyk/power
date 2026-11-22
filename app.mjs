@@ -18,7 +18,7 @@ import { createIntegrations } from './integrations.mjs';
 import { createArtifacts, scopedFile } from './artifacts.mjs';
 import { createReview } from './review.mjs';
 import { createJobs, LIMIT_RE } from './jobs.mjs';
-import { usage } from './usage.mjs';
+import { liveClaudeLimits, recordClaudeLimits, usage } from './usage.mjs';
 import * as GH from './github.mjs';
 import { transcribe } from './dictate.mjs';
 import { resumeCommand, openInTerminal } from './terminal.mjs';
@@ -306,7 +306,17 @@ function runTurn(t, c, { prompt, session, model, effort, ask, files, character, 
     if (!bin) { const error = `找不到 ${c.engine}，点「重新扫描」看看`; emit({ t: 'done', error }); return resolve({ session: null, error }); }
     const st = {}, started = Date.now();
     let buf = '', stderr = '', plain = '', done = false, closed = false;
-    const out = (e) => { if (e.t === 'done') done = true; emit(e); };
+    const subscription = isClaude && auth==='login' && !t.host
+      && !['ANTHROPIC_BASE_URL','CLAUDE_CODE_USE_BEDROCK','CLAUDE_CODE_USE_VERTEX','CLAUDE_CODE_USE_FOUNDRY'].some(name=>authEnv[name]);
+    const out = (e) => {
+      if (e.t === 'done') {
+        done=true;
+        if(subscription&&st.claudeLimits) {
+          try { recordClaudeLimits(HOME,st.claudeLimits); } catch {}
+        }
+      }
+      emit(e);
+    };
     const toolSession = agentTools.start({ thread: t.id, char: character ?? t.char, dir, parent:t.parent, jobId:t.jobId, teamInfo:t.teamInfo, loginOnly:!!schedulePolicy });
     const child = spawn(bin, cmd.args, { cwd: cmd.cwd ?? dir, detached: process.platform !== 'win32', env: { ...authEnv, POWER_HOME: HOME, POWER_PORT: String(PORT), POWER_THREAD: t.id, POWER_TOOL_TOKEN: toolSession.token, MCP_TOOL_TIMEOUT: '1200000', ...(codexTools?.env ?? {}) }, stdio: ['ignore', 'pipe', 'pipe'] });
     t.runner=child.pid?{pid:child.pid,identity:processIdentity(child.pid),started:new Date().toISOString()}:null;saveThread(t);
@@ -649,6 +659,11 @@ const teams=createTeams({home:HOME,jobs:()=>jobs,characters,onUpdate:t=>{
   if(t.status==='completed'){const lead=t.members.find(m=>m.id===t.lead);if(lead?.thread)notify('Power · 团队完成',t.summary||t.name,lead.thread);}
 }});
 const jobs = createJobs({home:HOME, workspaces, externalBusy:()=>control.busy(),
+  knownQuotaReset:job=>{
+    if(allChars()[job.char]?.engine!=='claude'||authMode(job.char)!=='login')return null;
+    const limit=liveClaudeLimits(HOME).five_hour;
+    return limit?.status==='rejected'?limit.resetsAt:null;
+  },
   beforeResume:(job)=>{if(job.childThread&&existsSync(threadFile(job.childThread))&&runnerAlive(loadThread(job.childThread).runner))throw Error('旧执行进程仍在运行；请等待结束或在系统进程管理器停止后再继续');},
   recover:(job)=>{
     if(!job.childThread||!existsSync(threadFile(job.childThread)))return null;
@@ -672,7 +687,7 @@ const jobs = createJobs({home:HOME, workspaces, externalBusy:()=>control.busy(),
     let savedAt=0;
     await runChat(prep,()=>{if(Date.now()-savedAt>1000){savedAt=Date.now();onCheckpoint({at:new Date().toISOString(),eventCount:prep.t.events.length,text:lastReply(prep.t).slice(-4000)});}});
     const tail=prep.t.events.slice(turnStart),done=tail.findLast(e=>e.t==='done');
-    if(LIMIT_RE.test(done?.error||''))return {limited:done.error};
+    if(done?.error && (done.quota || LIMIT_RE.test(done.error.trim())))return {limited:done.error,quota:done.quota};
     if(job.team){const task=prep.t.task,verified=!!task&&(job.team.kind==='message'?['completed','answered','skipped'].includes(task.status):task.kind==='work'&&task.status==='completed');return {text:task?.summary||lastReply(prep.t),status:verified?task.status:task?.status==='waiting_user'?'waiting_user':'blocked',verified,checks:task?.checks||[],error:verified?null:task?.error||'任务没有经过验证的交付'};}
     return {text:tail.filter(e=>e.t==='text').map(e=>e.d).join('\n').slice(-20000),error:done?.error||(!done?'任务未产生完成记录，请检查对话后继续':null)};
   }});
@@ -1159,7 +1174,7 @@ createServer(async (req, res) => {
     if (p === '/user-theme.css') { // your own CSS on top of every Power theme (~/.power/theme.css); empty when absent
       const f = join(HOME, 'theme.css'); res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' }); return res.end(existsSync(f) ? readFileSync(f) : '');
     }
-    if (p === '/api/usage') return json(res, 200, usage());
+    if (p === '/api/usage') return json(res, 200, usage(HOME));
     if (p === '/api/ssh/hosts') return json(res, 200, { hosts: SSH.hosts() });
     if (p === '/api/terminal' && req.method === 'POST') {
       const { id } = await readBody(req); if (!ID_RE.test(id || '') || !existsSync(threadFile(id))) return json(res, 404, { error: '找不到对话' });

@@ -7,6 +7,7 @@
 import { accessSync, constants, readFileSync } from 'node:fs';
 import { join, delimiter } from 'node:path';
 import { homedir } from 'node:os';
+import { claudeRateEvent } from './usage.mjs';
 
 const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
 export const strip = (s) => String(s).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
@@ -31,7 +32,9 @@ export const isCodexMissingPowerTool = (message) => {
 
 // claude -p --output-format stream-json --include-partial-messages
 function parseClaude(ev, emit, st) {
-  if (ev.type === 'stream_event') {
+  if (ev.type === 'rate_limit_event') {
+    st.claudeLimits={...st.claudeLimits,...claudeRateEvent(ev.rate_limit_info)};
+  } else if (ev.type === 'stream_event') {
     const e = ev.event;
     if (ev.parent_tool_use_id) return;
     if (e.type === 'content_block_delta' && e.delta.type === 'text_delta') emit({ t: 'text', d: e.delta.text });
@@ -47,7 +50,10 @@ function parseClaude(ev, emit, st) {
     }
   } else if (ev.type === 'result') {
     st.session = ev.session_id;
-    emit({ t: 'done', error: ev.is_error ? ev.result : null, ms: ev.duration_ms });
+    st.error = ev.is_error ? ev.result || 'Claude Code 返回失败' : null;
+    const quota = Object.values(st.claudeLimits ?? {}).filter(x=>x.status==='rejected')
+      .sort((a,b)=>(b.resetsAt||0)-(a.resetsAt||0))[0];
+    emit({ t:'done', error:st.error, ms:ev.duration_ms, ...(st.error&&quota?{quota}:{}) });
   }
 }
 

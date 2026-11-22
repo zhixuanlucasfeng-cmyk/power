@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createJobs } from './jobs.mjs';
+import { createJobs, LIMIT_RE } from './jobs.mjs';
 const temp=t=>{const p=mkdtempSync(join(tmpdir(),'power-recovery-'));t.after(()=>rmSync(p,{recursive:true,force:true}));return p;};
 const tick=()=>new Promise(r=>setTimeout(r,20));
 test('restart preserves child thread, checkpoint and directory; resume runs once',async t=>{
@@ -96,4 +96,16 @@ test('planned restart preserves the retry deadline of a job waiting for quota',a
  await jobs.close();
  assert.equal(JSON.parse(readFileSync(path,'utf8'))[0].retryAt,retryAt);
  assert.equal(jobs.list()[0].status,'queued');
+});
+test('provider reset determines retry and moves an old waiting job forward on startup',async t=>{
+ const home=temp(t),reset=Date.now()+600000;
+ const jobs=createJobs({home,run:async()=>({limited:'Quota denied',quota:{resetsAt:reset}})});
+ await jobs.start({dir:home,isolate:false,tasks:[{prompt:'test'}]});await tick();
+ assert.equal(jobs.list()[0].status,'queued');
+ assert.equal(jobs.list()[0].retryAt,reset);
+ await jobs.close();
+ const later=reset+600000,reopened=createJobs({home,knownQuotaReset:()=>later});
+ assert.equal(reopened.list()[0].retryAt,later);
+ assert.ok(LIMIT_RE.test("You've hit your 5-hour limit · resets 2pm"));
+ assert.ok(!LIMIT_RE.test('GitHub API rate limit reached'));
 });

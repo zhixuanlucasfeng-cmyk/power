@@ -2,11 +2,11 @@ import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync, realpat
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { git, repoRoot } from './review.mjs';
-export const LIMIT_RE=/hit your .*limit|out of usage|usage limit|rate limit/i;
-const LIMIT_RETRY_MS=30*60*1000; // ponytail: fixed 30 min poll; parse "resets 2pm (TZ)" if retries ever matter
+export const LIMIT_RE=/^(?:you(?:'ve| have) (?:hit|reached) your (?:[\w-]+ )?(?:session |usage )?limit\b|usage limit reached\b|out of usage credits\b)/i;
+const LIMIT_RETRY_MS=30*60*1000; // Used when a CLI reports quota exhaustion without a reset timestamp.
 const terminal = j => ['completed','failed','cancelled','interrupted','blocked','skipped','waiting_user','needs_review','answered'].includes(j.status);
 const SHUTDOWN='Power 正在关闭；工作目录和对话检查点已保留';
-export function createJobs({ home, run, stop = () => {}, recover = () => null, beforeResume = () => {}, workspaces, onUpdate = () => {}, maxConcurrent = 3, externalBusy = () => 0 }) {
+export function createJobs({ home, run, stop = () => {}, recover = () => null, beforeResume = () => {}, workspaces, onUpdate = () => {}, maxConcurrent = 3, externalBusy = () => 0, knownQuotaReset = () => null }) {
   const path = join(home,'jobs.json'), worktrees = join(home,'worktrees');
   mkdirSync(worktrees,{recursive:true,mode:0o700});
   let jobs = [];
@@ -20,6 +20,13 @@ export function createJobs({ home, run, stop = () => {}, recover = () => null, b
   } else if(!terminal(job)&&!job.retryAt) {
     let result;try{result=recover(job);}catch(e){job.status='interrupted';job.error='无法读取原对话，原文件已保留：'+e.message;continue;}
     Object.assign(job,result ? {status:job.team?(result.verified?result.status||'completed':'blocked'):result.error?'failed':'completed',result:result.text,error:result.error||null,verified:result.verified,checks:result.checks} : {status:'interrupted',error:'Power 重启中断了任务；检查已有结果后可继续，不会自动重放操作'});
+  }
+  for(const job of jobs) if(job.status==='queued'&&job.retryAt) {
+    const reset=knownQuotaReset(job);
+    if(Number.isFinite(reset)&&reset>Date.now()){
+      job.retryAt=Math.max(job.retryAt,reset);
+      job.error='等待模型额度重置';
+    }
   }
   const executing=new Set(),mutating=new Map();
   let pumping=false,stopping=false,retryTimer;
@@ -59,7 +66,12 @@ export function createJobs({ home, run, stop = () => {}, recover = () => null, b
         if(terminal(job))stop(thread);
       },checkpoint=>{if(!terminal(job))update(job,{checkpoint});});
       // Subscription quota ran out: wait and retry the same job instead of reporting it blocked.
-      if(result.limited&&!terminal(job)){update(job,{status:'queued',attempt:(job.attempt||1)+1,retryAt:Date.now()+LIMIT_RETRY_MS,error:'额度用完，30 分钟后自动重试：'+result.limited});return;}
+      if(result.limited&&!terminal(job)){
+        const now=Date.now(), reset=Number.isFinite(result.quota?.resetsAt)&&result.quota.resetsAt>now?result.quota.resetsAt:null;
+        update(job,{status:'queued',attempt:(job.attempt||1)+1,retryAt:reset||now+LIMIT_RETRY_MS,
+          error:reset?'等待模型额度重置':'额度用完，30 分钟后自动重试：'+result.limited});
+        return;
+      }
       // Preserve real partial output even after cancellation, without changing its status.
       update(job,{...(!terminal(job)?{status:job.team?(result.status||'blocked'):result.error?'failed':'completed'}:{}),result:result.text||'',verified:result.verified,checks:result.checks,...(!terminal(job)?{error:result.error||null}:{})});
     } catch(e) { if(!terminal(job))update(job,{status:'failed',error:String(e.message).slice(0,1000)}); }
