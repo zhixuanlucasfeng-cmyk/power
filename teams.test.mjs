@@ -144,3 +144,13 @@ test('review-on-request CEO still wakes after a long idle and only Codex employe
  assert.equal(w.length,1);assert.match(w[0].text,/Codex 员工：a。/);assert.doesNotMatch(w[0].text,/b、|、b/);
  const lead=rows.findLast(j=>j.team.memberId==='makima');assert.ok(lead.team.messageIds.includes(w[0].id),'wake reaches the lead');
 });
+
+test('a redispatched task resumes in its own worktree, not the member\'s latest other job',async t=>{
+ const {store,team,opts,rows}=fixture(t);const seen=[];const jobs=opts.jobs(),start=jobs.start;jobs.start=async a=>{seen.push(a);const r=await start(a);r[0].repo=a.dir;return r;};
+ const first=store.action(team.id,'lead',{action:'add',title:'A',prompt:'A',assignee:'a'});await store.tick();
+ const aj=rows.find(j=>j.team.taskId===first.id);aj.status='failed';await store.tick();
+ const other=store.action(team.id,'lead',{action:'add',title:'B',prompt:'B',assignee:'a'});await store.tick();
+ const bj=rows.find(j=>j.team.taskId===other.id);Object.assign(bj,{status:'completed',verified:true,checks:[{status:'passed'}]});await store.tick();
+ store.action(team.id,'lead',{action:'update',taskId:first.id,prompt:'A again'});await store.tick();
+ assert.equal(seen.at(-1).reuse?.id,aj.id);
+});
