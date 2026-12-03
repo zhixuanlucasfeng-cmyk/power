@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkBrowserSend, recordApproval } from './send-gate.mjs';
 import { createTelegram, PAIR_MAX_FAILS } from './telegram.mjs';
-import { createScheduler } from './schedules.mjs';
+import { createScheduler, isDue } from './schedules.mjs';
 
 test('send gate blocks posting on social sites until confirm_send approved exactly that text', () => {
   const s = {}, reddit = 'https://www.reddit.com/r/test/submit', post = 'My title\n\nBody with  link https://example.com';
@@ -108,4 +108,22 @@ test('scheduler daily turn budget stops runaway schedules; standing authorizatio
   assert.equal(s.authorizeSend(c.id, { ...post, platform: 'email' }, 'task', now, { dryRun: true }), false, 'out of scope refused');
   assert.equal(s.authorizeSend(c.id, post, 'task', now), true);
   assert.equal(s.authorizeSend(c.id, { ...post, text: post.text + ' more' }, 'task', now, { dryRun: true }), false, 'second draft the same day refused');
+});
+
+test('a schedule that is blocked 3 runs in a row pauses itself instead of spending a turn every day', async (t) => {
+  const h = mkdtempSync(join(tmpdir(), 'power-pause-')); t.after(() => rmSync(h, { recursive: true, force: true }));
+  let notice;
+  const thread = { id: 'th', title: '', events: [], task: { status: 'blocked', summary: 'subreddit rule' } };
+  const s = createScheduler({ home: h, running: new Map(), notify: (title, body) => notice?.({ title, body }),
+    prepareChat: () => ({ t: thread }), runChat: async () => ({ t: thread, reply: 'blocked' }) });
+  t.after(() => s.close());
+  const a = s.upsert({ name: 'a', text: 'x', when: { type: 'every', minutes: 5 } });
+  const run = () => new Promise((resolve) => { notice = resolve; assert.equal(s.runNow(a.id), true); });
+  await run(); await run();
+  assert.equal(s.list()[0].enabled, true, 'two blocks: still on');
+  assert.match((await run()).title, /已自动暂停/);
+  assert.equal(s.list()[0].enabled, false);
+  assert.equal(isDue(s.list()[0], new Date(Date.now() + 864e5)), false, 'the timer skips a paused schedule');
+  s.upsert({ id: a.id, enabled: true });
+  assert.equal(s.list()[0].badStreak, 0, 're-enabling resets the count');
 });

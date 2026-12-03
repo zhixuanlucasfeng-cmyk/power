@@ -42,6 +42,19 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
     try{if(JSON.parse(readFileSync(join(home,'pending-logins.json'),'utf8')).some(q=>q.thread===s.thread))return true;}catch{}
     try { return JSON.parse(readFileSync(join(home,'threads',`${s.thread}.json`),'utf8')).task?.status === 'waiting_user'; } catch { return false; }
   };
+  // Three blocked/failed runs in a row pause the schedule, so a job that can no
+  // longer succeed stops spending an agent turn every day. Returns true if it paused.
+  const PAUSE_AFTER = 3;
+  function streak(id, bad) {
+    const list = load(), x = list.find((y) => y.id === id);
+    if (!x) return false;
+    x.badStreak = bad ? (x.badStreak || 0) + 1 : 0;
+    const pause = x.badStreak >= PAUSE_AFTER && x.enabled !== false;
+    if (pause) x.enabled = false;
+    save(list);
+    if (pause) notify(`⏰ ${x.name} 已自动暂停`, `连续 ${PAUSE_AFTER} 次被阻止或失败。检查原因后在定时任务里重新开启。`);
+    return pause;
+  }
   async function run(s) {
     if (blocked(s)) return;
     busy.add(s.id);
@@ -66,9 +79,11 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
       }
       const after = load(), x = after.find((y) => y.id === s.id);
       if (x) { x.thread = t.id; x.lastResult = (t.task?.summary || t.task?.error || reply).slice(0, 2000); x.lastStatus=t.task?.status || 'completed'; save(after); }
+      if (streak(s.id, ['blocked', 'failed'].includes(t.task?.status))) return;
       if(t.task?.status !== 'waiting_user') notify(`⏰ ${s.name}`, t.task?.summary || t.task?.error || reply || '完成了', t.id);
     } catch (e) {
       log(`schedule ${s.name}: ${e.message}`);
+      if (!e.cap && streak(s.id, true)) return;
       if (e.cap) { if (capNoticeDay.get(s.id) === today()) return; capNoticeDay.set(s.id, today()); } // one notice per day, not one per tick
       notify(`⏰ ${s.name} 失败了`, s.sendPolicy ? `任务已停止以避免重复发布：${e.message}` : `重试 3 次仍失败：${e.message}`);
     } finally { busy.delete(s.id); }
@@ -87,6 +102,7 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
         char: b.members?.length > 1 ? undefined : b.char ?? s.char, members: b.members?.length > 1 ? b.members.slice(0, 8) : undefined,
         when: b.when ?? s.when ?? { type: 'daily', time: '08:00' }, enabled: b.enabled ?? s.enabled,
       });
+      if (b.enabled === true) s.badStreak = 0;   // turning it back on starts the count again
       if(allowSendPolicy && Object.hasOwn(b,'sendPolicy')) {
         const p=b.sendPolicy;
         if(p!==null && (p?.platform!=='Reddit' || !/^[\w-]{3,20}$/.test(p.account||'') || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(p.domain||'') || p.maxPerDay!==1)) throw Error('仅支持指定 Reddit 账号/项目每天一篇的授权');
