@@ -257,7 +257,7 @@ function runTurn(t, c, { prompt, session, model, effort, ask, files, character, 
   catch(e) { const error=e.message;emit({t:'done',error});return Promise.resolve({session:null,error}); }
   prompt=taskPrompt(t)+prompt;
   const schedulePolicy=t.scheduleId&&scheduler.list().find(x=>x.id===t.scheduleId)?.sendPolicy;
-  if(schedulePolicy)prompt+='\nHost-recorded standing authorization for this scheduled task: '+JSON.stringify(schedulePolicy)+'. Call confirm_send with platform Reddit, recipient containing u/'+schedulePolicy.account+' and the exact subreddit URL, and the full final title/body. The host automatically approves ONLY this scope and reserves one distinct draft per day. No fresh human draft approval is needed. DENIED means stop this publication, do not ask the user to override or bypass. On continuation first inspect the existing tab and account history; never resubmit an already published post. For login/CAPTCHA use request_user_input(kind="login"). If it returns pending, stop this turn; Power will resume it when the user answers. Only login/CAPTCHA should ask for input in this schedule; other failures get bounded read-only recovery then an honest status report.';
+  if(schedulePolicy)prompt+='\nHost-recorded standing authorization for this scheduled task: '+JSON.stringify(schedulePolicy)+'. Call confirm_send with platform Reddit, recipient containing u/'+schedulePolicy.account+' and the exact subreddit URL, and the full final title/body. The host refuses anything outside this scope and allows one distinct draft per day, and the user must approve each post on the confirmation card before you publish it. Wait for APPROVED. DENIED means stop this publication, do not ask the user to override or bypass. On continuation first inspect the existing tab and account history; never resubmit an already published post. For login/CAPTCHA use request_user_input(kind="login"). If it returns pending, stop this turn; Power will resume it when the user answers. Only login/CAPTCHA should ask for input in this schedule; other failures get bounded read-only recovery then an honest status report.';
 
   const isClaude = c.engine === 'claude';
   // Automatic recall: relevant notes from the shared 记忆本 ride along with every turn.
@@ -595,13 +595,13 @@ async function requestApproval(b, signal) {
   const a = { id, thread: b.thread ?? null, platform: String(b.platform ?? ''), recipient: String(b.recipient ?? ''), text: String(b.text ?? ''), at: new Date().toISOString() };
   if (signal?.aborted) return false;
   const active=running.get(a.thread);
-  if(active?.scheduleId){
-    const approved=scheduler.authorizeSend(active.scheduleId,a,active.thread.task?.id);
-    if(approved!==null){
-      active.emit({t:'approval',...a,automatic:true});
-      active.emit({t:'approval_done',id,approved,automatic:true});
-      return approved;
-    }
+  const taskId=active?.thread?.task?.id;
+  // A standing authorization only limits scope (account, subreddit URL, domain, one per day). It never approves by itself:
+  // out-of-scope drafts are refused here, in-scope drafts still need the user's tap on the card (Power or Telegram).
+  if(active?.scheduleId&&scheduler.authorizeSend(active.scheduleId,a,taskId,undefined,{dryRun:true})===false){
+    active.emit({t:'approval',...a,automatic:true});
+    active.emit({t:'approval_done',id,approved:false,automatic:true});
+    return false;
   }
   running.get(a.thread)?.emit({ t: 'approval', ...a });
   notify('Power 需要你确认', `发给 ${a.recipient}（${a.platform}）：${a.text}`);
@@ -614,8 +614,10 @@ async function requestApproval(b, signal) {
     approvals.set(id, { ...a, ok: finish });
   });
   approvals.delete(id);
-  running.get(a.thread)?.emit({ t: 'approval_done', id, approved });
-  return approved;
+  // Reserve today's one publication only after the human said yes, so a denied draft does not use up the day.
+  const allowed=approved&&(!active?.scheduleId||scheduler.authorizeSend(active.scheduleId,a,taskId)!==false);
+  running.get(a.thread)?.emit({ t: 'approval_done', id, approved: allowed });
+  return allowed;
 }
 const browser = createBrowser({ home: HOME });
 const content = createContentStudio({home:HOME,getRoot:()=>loadSettings().contentDir||join(HOME,'content'),getSync:()=>loadSettings().contentSyncCommand});
@@ -687,7 +689,7 @@ async function resumeLogin(q) {
   void execution.catch(e=>notify('Power 登录继续失败',e.message,q.thread));
 }
 const agentTools = createAgentTools({ resumeInput:resumeLogin, browser, home: HOME, uploads: UPLOADS, scheduler, notify, confirm: requestApproval,
-  integrations, artifacts, image, review, jobs, characters, content, deployments, browserPreviews, teams,
+  integrations, artifacts, image, review, jobs, characters, content, deployments, browserPreviews, teams, sendGate:()=>!!loadSettings().sendConfirm,
   task:(s,args)=>{const active=running.get(s.thread);if(!active)throw Error('任务已停止');if(!active.thread.task&&args.action==='browser_check')return args.evidence;return taskAction({thread:active.thread,roots:[s.dir,UPLOADS,join(HOME,'browser-output'),join(HOME,'generated-images')],artifacts,emit:active.emit,signal:s.controller.signal},args);},
   emit: (thread, event) => {
     const active=running.get(thread);if(active){active.emit(event);return;}
@@ -1015,7 +1017,7 @@ createServer(async (req, res) => {
     }
     if (p === '/api/telegram/pair' && req.method === 'POST') return json(res, 200, { code: telegram.newPairCode() });
     if (p === '/api/telegram/test' && req.method === 'POST') { try { return json(res, 200, { bot: await telegram.test() }); } catch (e) { return json(res, 400, { error: e.message }); } }
-    if (p === '/api/telegram') { const t = loadSettings().telegram ?? {}; return json(res, 200, { hasToken: !!t.token, paired: !!t.chatId, char: t.char ?? '', enabled: t.enabled !== false, pairCode: t.pairCode ?? null }); }
+    if (p === '/api/telegram') { const t = loadSettings().telegram ?? {}; return json(res, 200, { hasToken: !!t.token, paired: !!t.chatId, char: t.char ?? '', enabled: t.enabled !== false, pairCode: t.pairCode && t.pairExpires > Date.now() ? t.pairCode : null }); }
     if (p === '/api/open-vault' && req.method === 'POST') {
       const v = vaultOf(); if (!v) return json(res, 400, { error: '还没设置 Obsidian 库' });
       spawn(process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open', [`obsidian://open?path=${encodeURIComponent(join(v, 'Power'))}`]); return json(res, 200, {});

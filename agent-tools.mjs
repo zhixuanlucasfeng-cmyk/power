@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { copyFileSync, realpathSync, statSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { parseTool } from './power-tools.mjs';
+import { checkBrowserSend, recordApproval } from './send-gate.mjs';
 import { scopedFile } from './artifacts.mjs';
 import { cleanJunk, findFiles, openFile, systemCheck, tidyFolder } from './pc-tools.mjs';
 
-export function createAgentTools({ browser, home, uploads, scheduler, emit, notify, confirm, integrations, artifacts, image, review, jobs, characters, content, deployments, task, browserPreviews, resumeInput, teams }) {
+export function createAgentTools({ browser, home, uploads, scheduler, emit, notify, confirm, integrations, artifacts, image, review, jobs, characters, content, deployments, task, browserPreviews, resumeInput, teams, sendGate = () => false }) {
   const sessions = new Map(), questions = new Map();
   const text = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] });
   const publicQuestion = ({ resolve, timer, session, ...q }) => q;
@@ -157,7 +158,7 @@ export function createAgentTools({ browser, home, uploads, scheduler, emit, noti
       if (name === 'confirm_send') {
         if (s.waitSince) throw new Error('已有一个问题等待用户回答');
         s.waitSince = Date.now();
-        try { return text(await confirm({ ...args, thread: s.thread }, s.controller.signal) ? 'APPROVED' : 'DENIED'); }
+        try { const approved = await confirm({ ...args, thread: s.thread }, s.controller.signal); recordApproval(s, args, approved); return text(approved ? 'APPROVED' : 'DENIED'); }
         finally { s.waited += Date.now() - s.waitSince; s.waitSince = 0; }
       }
       if (name === 'browser') {
@@ -169,6 +170,7 @@ export function createAgentTools({ browser, home, uploads, scheduler, emit, noti
           if(!result.isError){emit(s.thread,{t:'browser',url:preview.url});}
           return {content:[{type:'text',text:JSON.stringify(preview)},...(result.content||[])],isError:!!result.isError};
         }
+        if (sendGate()) { const why = checkBrowserSend(s, args.action, args.args, await browser.currentUrl?.()); if (why) return { content: [{ type: 'text', text: why }], isError: true }; }
         const result = await browser.call(token, args.action, args.args, s.controller.signal);
         if(args.action==='assert'&&task){const evidence=JSON.parse(result.content[0].text);await task(s,{action:'browser_check',evidence,preview:evidence.preview});}
         if(!result.isError&&['show','browser_navigate','browser_tabs'].includes(args.action))emit(s.thread,{t:'browser'});

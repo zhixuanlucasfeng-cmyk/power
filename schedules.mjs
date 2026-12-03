@@ -16,8 +16,21 @@ export function isDue(s, now = new Date()) {
   return now >= at && (!last || last < at);
 }
 
-export function createScheduler({ home, prepareChat, runChat, running, notify, log = () => {} }) {
+// Daily agent-turn budget so a 5-minute schedule (or many schedules, with retries) cannot silently burn subscription limits or API spend.
+// A turn is one attempt to run a scheduled task, whatever its group size. Per-turn wall-clock limits live in runTurn (turnTimeoutMin).
+export const MAX_TURNS_PER_SCHEDULE_PER_DAY = 24, MAX_TURNS_PER_DAY = 96;
+
+export function createScheduler({ home, prepareChat, runChat, running, notify, log = () => {}, maxPerSchedule = MAX_TURNS_PER_SCHEDULE_PER_DAY, maxPerDay = MAX_TURNS_PER_DAY }) {
   const file = join(home, 'schedules.json');
+  const usageFile = join(home, 'schedule-usage.json'), today = (now = new Date()) => now.toLocaleDateString('en-CA'), capNoticeDay = new Map();
+  // Reserve one turn for schedule id; false when its own or the global daily cap is used up.
+  function spendTurn(id, now = new Date()) {
+    let u; try { u = JSON.parse(readFileSync(usageFile, 'utf8')); } catch { u = {}; }
+    if (u.day !== today(now)) u = { day: today(now), total: 0, by: {} };
+    if (u.total >= maxPerDay || (u.by[id] || 0) >= maxPerSchedule) return false;
+    u.total++; u.by[id] = (u.by[id] || 0) + 1;
+    writeFileSync(usageFile, JSON.stringify(u)); return true;
+  }
   const load = () => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return []; } };
   const save = (list) => writeFileSync(file, JSON.stringify(list, null, 1));
   const busy = new Set();
@@ -40,6 +53,7 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
       let t, reply;
       for (let attempt = 1; ; attempt++) {
         try {
+          if (!spendTurn(s.id)) throw Object.assign(new Error(`已达到今日自动运行上限（每个任务 ${maxPerSchedule} 次、全部任务 ${maxPerDay} 次），明天再继续`), { cap: true });
           const prep = prepareChat({ thread: thread ?? t?.id, text: s.text, char: s.char, members: s.members, mode: 'auto', source: 'schedule' });
           prep.scheduleId = s.id;
           const started=load(), current=started.find(x=>x.id===s.id);
@@ -47,7 +61,7 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
           if (!thread && !t) prep.t.title = `⏰ ${s.name}`;
           ({ t, reply } = await runChat(prep));
           if (s.sendPolicy || t.task?.status === 'waiting_user' || !t.events.findLast?.((e) => e.t === 'done')?.error || attempt >= 3) break;
-        } catch (e) { if (s.sendPolicy || attempt >= 3) throw e; }
+        } catch (e) { if (e.cap || s.sendPolicy || attempt >= 3) throw e; }
         await new Promise((r) => setTimeout(r, 30000 * attempt));
       }
       const after = load(), x = after.find((y) => y.id === s.id);
@@ -55,6 +69,7 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
       if(t.task?.status !== 'waiting_user') notify(`⏰ ${s.name}`, t.task?.summary || t.task?.error || reply || '完成了', t.id);
     } catch (e) {
       log(`schedule ${s.name}: ${e.message}`);
+      if (e.cap) { if (capNoticeDay.get(s.id) === today()) return; capNoticeDay.set(s.id, today()); } // one notice per day, not one per tick
       notify(`⏰ ${s.name} 失败了`, s.sendPolicy ? `任务已停止以避免重复发布：${e.message}` : `重试 3 次仍失败：${e.message}`);
     } finally { busy.delete(s.id); }
   }
@@ -85,7 +100,8 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
     remove(id) { save(load().filter((x) => x.id !== id)); },
     runNow(id) { const s = load().find((x) => x.id === id); if (!s || blocked(s)) return false; void run(s); return true; },
     // The host grants this scope, never an agent tool argument. Reserve before any external write.
-    authorizeSend(id, request, taskId, now=new Date()) {
+    // dryRun only checks scope and the daily limit, without reserving the grant (used before the human sees the card).
+    authorizeSend(id, request, taskId, now=new Date(), {dryRun=false}={}) {
       const list=load(),s=list.find(x=>x.id===id);
       if(!s || !s.enabled) return false;
       const p=s.sendPolicy;if(!p)return null;
@@ -98,6 +114,7 @@ export function createScheduler({ home, prepareChat, runChat, running, notify, l
       const day=new Intl.DateTimeFormat('en-CA',{timeZone:p.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
       const hash=createHash('sha256').update(JSON.stringify([request.platform,recipient,text])).digest('hex');
       if(s.sendGrant?.day===day)return s.sendGrant.taskId===taskId && s.sendGrant.hash===hash;
+      if(dryRun)return true;
       s.sendGrant={day,hash,taskId,at:now.toISOString()};save(list);return true;
     },
     due,

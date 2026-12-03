@@ -33,12 +33,17 @@ console.log('Fixture completed; no external action.');
  const api=async(path,body)=>{const r=await fetch(`http://127.0.0.1:${port}/api/`+path,body?{method:'POST',body:JSON.stringify(body)}:{});return r.json();};
  await until(async()=>{try{return(await api('questions')).length===1;}catch{return false;}});
  assert.equal((await api('questions/'+question,{answer:'已完成，继续'})).answered,true);
+ // the standing authorization only scopes the post: the user still has to tap the card, nothing is approved automatically
+ const card=await until(async()=>(await api('approvals'))[0]);assert.equal(card.platform,'Reddit');
+ await new Promise(r=>setTimeout(r,500));assert.equal((await api('approvals')).length,1,'still waiting for the human');
+ await api('approvals/'+card.id,{approved:true});
  const result=await until(async()=>{const th=await api('thread/'+thread);return !th.running&&th.task.attempt===2?th:false;});
  assert.equal(result.task.status,'blocked');assert.equal(result.task.id,taskId);assert.equal(result.unread,true);
  assert.equal(result.task.workflow.engine,'agno');
  assert.equal(readFileSync(join(home,'calls'),'utf8'),'1');
  assert.deepEqual(await api('questions'),[]);assert.deepEqual(await api('approvals'),[]);
  assert.deepEqual(result.events.filter(e=>e.t==='approval_done').map(e=>e.approved),[true,false]);
+ assert.equal(result.events.find(e=>e.t==='approval_done').automatic,undefined,'first approval came from the user');
  const job=(await api('schedules'))[0];assert.equal(job.lastStatus,'blocked');assert.match(job.lastResult,/https:\/\/example.com\/test-result/);
  assert.ok((await api('questions/'+question,{answer:'已完成，继续'})).error);
  assert.equal(readFileSync(join(home,'calls'),'utf8'),'1');

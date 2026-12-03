@@ -6,8 +6,12 @@ import { randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
+// A pairing code works for 10 minutes and dies after 5 wrong guesses (counted across all chats), and it can never replace an
+// existing pairing by itself: the chat that is already paired must approve the change.
+export const PAIR_TTL_MS = 10 * 60000, PAIR_MAX_FAILS = 5, PAIR_CONFIRM_MS = 5 * 60000;
+
 export function createTelegram({ loadSettings, saveSettings, prepareChat, runChat, allChars, approvals, uploads, log = () => {} }) {
-  let offset = 0, stop = false, polling = false;
+  let offset = 0, stop = false, polling = false, pairFails = 0, pairFailAt = 0, pendingPair = null;
   const api = async (method, body) => {
     const token = loadSettings().telegram?.token;
     if (!token) throw new Error('no token');
@@ -61,8 +65,23 @@ export function createTelegram({ loadSettings, saveSettings, prepareChat, runCha
     if (!text) return;
     const conf = tg();
     if (text.startsWith('/pair')) {
-      if (conf.pairCode && text.split(/\s+/)[1] === conf.pairCode) { setTg({ chatId, pairCode: null }); return say(chatId, '✅ 已连接 Power。直接发消息，或者用 "@角色名 消息" 指定谁来回答。'); }
-      return say(chatId, '配对码不对。去 Power 的 ⚙️ 设置 → 手机 里看配对码。');
+      const now = Date.now();
+      if (now - pairFailAt > PAIR_TTL_MS) pairFails = 0;
+      const live = conf.pairCode && conf.pairExpires > now && pairFails < PAIR_MAX_FAILS;
+      if (live && text.split(/\s+/)[1] === conf.pairCode) {
+        setTg({ pairCode: null, pairExpires: null }); pairFails = 0; // one use only
+        if (conf.chatId && conf.chatId !== chatId) {
+          pendingPair = { chatId, at: now };
+          await say(chatId, '这个 Power 已经和另一个聊天配对了。已向那个聊天发出确认请求，请在那边点同意。');
+          return say(conf.chatId, `⚠️ 另一个 Telegram 聊天${msg.from?.username ? ` (@${msg.from.username})` : ''}用配对码申请接管 Power（可以让它指挥你电脑上的 Agent）。是你本人吗？`,
+            { reply_markup: { inline_keyboard: [[{ text: '拒绝', callback_data: 'pair:0' }, { text: '同意换到新聊天', callback_data: 'pair:1' }]] } });
+        }
+        setTg({ chatId });
+        return say(chatId, '✅ 已连接 Power。直接发消息，或者用 "@角色名 消息" 指定谁来回答。');
+      }
+      pairFails++; pairFailAt = now;
+      if (pairFails >= PAIR_MAX_FAILS && conf.pairCode) { setTg({ pairCode: null, pairExpires: null }); return say(chatId, '尝试次数过多，配对码已作废。请在 Power 设置里重新生成。'); }
+      return say(chatId, '配对码不对或已过期。去 Power 的 ⚙️ 设置 → 手机 里看配对码（10 分钟内有效）。');
     }
     if (conf.chatId !== chatId) return say(chatId, '这个机器人还没和你的 Power 配对。');
     const { char, text: body } = pickChar(text);
@@ -83,7 +102,16 @@ export function createTelegram({ loadSettings, saveSettings, prepareChat, runCha
 
   async function onCallback(q) {
     const [kind, id, ok] = String(q.data ?? '').split(':');
-    if (kind !== 'appr' || q.message?.chat?.id !== tg().chatId) return;
+    if (q.message?.chat?.id !== tg().chatId) return;
+    if (kind === 'pair') { // the already-paired chat answers a takeover request
+      const req = pendingPair; pendingPair = null;
+      const yes = id === '1' && req && Date.now() - req.at < PAIR_CONFIRM_MS;
+      if (yes) { setTg({ chatId: req.chatId }); say(req.chatId, '✅ 已连接 Power。').catch(() => {}); }
+      await api('answerCallbackQuery', { callback_query_id: q.id, text: yes ? '已换到新聊天' : req ? '已拒绝' : '请求已过期' }).catch(() => {});
+      await api('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
+      return;
+    }
+    if (kind !== 'appr') return;
     const a = approvals.get(id);
     if (a) a.ok(ok === '1');
     await api('answerCallbackQuery', { callback_query_id: q.id, text: a ? (ok === '1' ? '已同意发送' : '已取消') : '已经处理过了' }).catch(() => {});
@@ -109,7 +137,8 @@ export function createTelegram({ loadSettings, saveSettings, prepareChat, runCha
   loop();
 
   return {
-    newPairCode() { const code = String(randomInt(100000, 999999)); setTg({ pairCode: code }); return code; },
+    newPairCode() { const code = String(randomInt(100000, 999999)); pairFails = 0; setTg({ pairCode: code, pairExpires: Date.now() + PAIR_TTL_MS }); return code; },
+    handleMessage: onMessage, handleCallback: onCallback, // exposed for tests
     // Push a send-confirmation card to the phone.
     async approval(a) {
       const chatId = tg().chatId; if (!chatId) return;

@@ -73,6 +73,8 @@ export function createBrowser({ home, headless = false, channel, outputDir = joi
   return {
     status: () => ({ available: true, started: !!context, busy: !!owner, manual, connectionState:mode==='extension'?chrome.status():context?'connected':'disconnected', profile: mode === 'managed' ? profile : null, mode, chromeProfile, extensionInstallURL }),
     release,
+    // URL of the page browser actions currently act on (empty when no page); used by the host send gate.
+    async currentUrl(){try{const page=(embedded&&await embedded.active())||activePage||context?.pages().at(-1);return page?.url()||'';}catch{return '';}},
     openLocal(id,preview){return this.call(id,openLocal,preview);},
     async resume(id){
       if(owner!==id)throw Error('浏览器控制权已变化，请重新检查当前任务');
