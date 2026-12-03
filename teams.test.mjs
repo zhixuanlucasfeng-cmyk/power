@@ -128,3 +128,19 @@ test('agents see a compact team status and can request one task with full logs',
  assert.equal(store.get(team.id).messages.find(m=>m.id===privateMail.id).text,privateMail.text);
  assert.equal(store.get(team.id).tasks[0].checks[0].output,output);
 });
+
+test('review-on-request CEO still wakes after a long idle and only Codex employees are suggested',async t=>{
+ const {store,opts,rows}=fixture(t);const chars=opts.characters;opts.characters=()=>[...chars(),{id:'a',engine:'codex'}];
+ const team=store.create({name:'Co',goal:'Run projects',dir:opts.home,lead:'makima',members:['a','b'],continuous:true});
+ store.action(team.id,'user',{action:'lead_review_on_request',enabled:true});
+ await store.tick();rows.forEach(j=>Object.assign(j,{status:'answered',verified:true}));await store.tick();
+ store.action(team.id,'a',{action:'send',to:'makima',text:'old notice'});
+ const wakes=()=>store.get(team.id).messages.filter(x=>String(x.requestId||'').startsWith('idle-wake:'));
+ await store.tick();assert.equal(wakes().length,0,'no wake before 3h');
+ const fs=await import('node:fs');const path=join(opts.home,'teams',team.id+'.json');store.close();
+ const data=JSON.parse(fs.readFileSync(path));data.lastIdleWake=Date.now()-4*3600e3;fs.writeFileSync(path,JSON.stringify(data));
+ const again=mod.createTeams(opts);t.after(()=>again.close());again.resumeSafe();await again.tick();
+ const w=again.get(team.id).messages.filter(x=>String(x.requestId||'').startsWith('idle-wake:'));
+ assert.equal(w.length,1);assert.match(w[0].text,/Codex 员工：a。/);assert.doesNotMatch(w[0].text,/b、|、b/);
+ const lead=rows.findLast(j=>j.team.memberId==='makima');assert.ok(lead.team.messageIds.includes(w[0].id),'wake reaches the lead');
+});
