@@ -154,3 +154,11 @@ test('a redispatched task resumes in its own worktree, not the member\'s latest 
  store.action(team.id,'lead',{action:'update',taskId:first.id,prompt:'A again'});await store.tick();
  assert.equal(seen.at(-1).reuse?.id,aj.id);
 });
+
+test('a blocked task reassigned to another member starts fresh instead of reusing the first member\'s worktree',async t=>{
+ const {store,team,opts,rows}=fixture(t);const seen=[];const jobs=opts.jobs(),start=jobs.start;jobs.start=async a=>{seen.push(a);const r=await start(a);r[0].repo=a.dir;return r;};
+ const task=store.action(team.id,'lead',{action:'add',title:'A',prompt:'A',assignee:'a'});await store.tick();
+ rows.find(j=>j.team.taskId===task.id).status='failed';await store.tick();
+ store.action(team.id,'lead',{action:'update',taskId:task.id,assignee:'b',prompt:'A by b'});await store.tick();
+ const last=seen.at(-1);assert.equal(last.team.memberId,'b');assert.equal(last.reuse??null,null);
+});

@@ -109,3 +109,12 @@ test('provider reset determines retry and moves an old waiting job forward on st
  assert.ok(LIMIT_RE.test("You've hit your 5-hour limit · resets 2pm"));
  assert.ok(!LIMIT_RE.test('GitHub API rate limit reached'));
 });
+test('isolated worktree shares the repo node_modules and stays git-clean',async t=>{
+ const {execFileSync}=await import('node:child_process');const {mkdirSync,existsSync}=await import('node:fs');
+ const home=temp(t),repo=temp(t);const g=(...a)=>execFileSync('git',['-C',repo,...a],{encoding:'utf8'});
+ g('init','-q');writeFileSync(join(repo,'.gitignore'),'node_modules/\n');g('add','.');g('-c','user.email=t@t','-c','user.name=t','commit','-qm','init');
+ mkdirSync(join(repo,'node_modules','dep'),{recursive:true});writeFileSync(join(repo,'node_modules','dep','index.js'),'1');
+ let seen;const jobs=createJobs({home,stop:()=>{},run:async j=>{seen={dep:existsSync(join(j.dir,'node_modules','dep','index.js')),status:execFileSync('git',['-C',j.dir,'status','--porcelain'],{encoding:'utf8'})};return {text:'ok'};}});
+ await jobs.start({dir:repo,isolate:true,tasks:[{prompt:'test'}]});for(let n=0;n<50&&!seen;n++)await tick();
+ assert.deepEqual(seen,{dep:true,status:''});
+});

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync, realpathSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync, realpathSync, symlinkSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { git, repoRoot } from './review.mjs';
@@ -49,6 +49,15 @@ export function createJobs({ home, run, stop = () => {}, recover = () => null, b
         if(!existsSync(target)) {
           if(job.attempt>1&&job.worktree)throw Error('原工作目录已丢失，不能安全恢复；请创建新任务');
           await git(job.repo,['worktree','add','--detach',target,job.commit]);
+          // Fresh worktrees have no installed deps; share the repo's so offline tests run without installing.
+          // ponytail: root node_modules only; nested workspace packages and build outputs are not linked.
+          const deps=join(job.repo,'node_modules');
+          if(existsSync(deps)&&!existsSync(join(target,'node_modules'))){
+            const exclude=join((await git(job.repo,['rev-parse','--path-format=absolute','--git-common-dir'])).trim(),'info','exclude');
+            mkdirSync(join(exclude,'..'),{recursive:true});
+            if(!(existsSync(exclude)&&readFileSync(exclude,'utf8').split('\n').includes('/node_modules')))appendFileSync(exclude,'\n/node_modules\n');
+            symlinkSync(deps,join(target,'node_modules'));
+          }
         }
         // A crash after worktree creation must reuse, never overwrite, its contents.
         if(realpathSync(await repoRoot(target))!==realpathSync(target))throw Error('工作目录不是预期的 Git worktree');
