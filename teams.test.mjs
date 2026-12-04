@@ -20,3 +20,14 @@ test('all thirteen characters fit in one team and a full job queue defers work w
  await store.tick();assert.equal(starts,0);assert.equal(store.get(team.id).members[0].state,'idle');assert.equal(store.get(team.id).messages[0].status,'queued');rows[0].status='completed';await store.tick();assert.equal(starts,1);
  assert.throws(()=>store.create({name:'Duplicate',goal:'x',dir:home,lead:'role0',members:['role0']}));
 });
+
+test('a redispatched task resumes in its own worktree, not the member\'s latest other job',async t=>{
+ const {store,team,opts,rows}=fixture(t);const seen=[];const jobs=opts.jobs(),start=jobs.start;jobs.start=async a=>{seen.push(a);return start(a);};
+ const first=store.action(team.id,'lead',{action:'add',title:'A',prompt:'A',assignee:'a'});await store.tick();
+ const aj=rows.find(j=>j.team.taskId===first.id);aj.status='failed';await store.tick();
+ // This edition keeps blocked members off new tasks; a user message wakes `a` and gives it a different lastJob.
+ store.action(team.id,'user',{action:'send',to:'a',text:'Explain'});await store.tick();
+ const bj=rows.at(-1);assert.notEqual(bj.id,aj.id);Object.assign(bj,{status:'answered',verified:true});await store.tick();
+ store.action(team.id,'lead',{action:'update',taskId:first.id,prompt:'A again'});await store.tick();
+ assert.equal(seen.at(-1).reuse?.id,aj.id);
+});
