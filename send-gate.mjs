@@ -8,9 +8,32 @@ const SEND_WORDS = /\b(post|send|submit|publish|tweet|reply|comment|share|repost
 export const APPROVAL_TTL_MS = 15 * 60000, APPROVAL_MAX_SUBMITS = 4; // one post can need a few clicks (Post, then confirm in a dialog)
 const norm = (x) => String(x ?? '').replace(/\s+/g, ' ').trim();
 
+function sendTarget(url) {
+  try {
+    const u = new URL(url);
+    if (!/^https?:$/.test(u.protocol) || u.username || u.password || !OUTBOUND_HOSTS.test(u.hostname)) return null;
+    const host = u.host.toLowerCase().replace(/^www\./, '').replace(/^old\.reddit\.com(?=:|$)/, 'reddit.com');
+    let path = u.pathname.replace(/\/+$/, '');
+    if (host.split(':')[0] === 'reddit.com') {
+      path = path.toLowerCase();
+      if (!/^\/(r|user)\/[a-z0-9_-]+(?:\/|$)/.test(path)) return null;
+    }
+    return path ? { host, path } : null;
+  } catch { return null; }
+}
+
+function approvalTarget(platform, recipient) {
+  const value = norm(recipient), urls = value.match(/https?:\/\/[^\s<>"()[\]]+/gi) ?? [];
+  if (urls.length === 1) return sendTarget(urls[0]);
+  // Keep the existing explicit Reddit community shorthand, not an account-only recipient.
+  if (!urls.length && /^reddit$/i.test(norm(platform)) && /^\/?r\/[a-z0-9_]+\/?$/i.test(value))
+    return sendTarget(`https://reddit.com/${value.replace(/^\//, '')}`);
+  return null;
+}
+
 // Called by the confirm_send tool once the user answered.
 export const recordApproval = (s, { platform, recipient, text }, approved, now = Date.now()) => {
-  s.sendApproval = approved ? { platform, recipient, text: norm(text), at: now, uses: 0 } : null;
+  s.sendApproval = approved ? { platform, recipient, target: approvalTarget(platform, recipient), text: norm(text), at: now, uses: 0 } : null;
   s.typed = [];
 };
 
@@ -30,6 +53,11 @@ export function checkBrowserSend(s, action, args = {}, url = '', now = Date.now(
   const a = s.sendApproval;
   if (!a || now - a.at > APPROVAL_TTL_MS || a.uses >= APPROVAL_MAX_SUBMITS)
     return `Blocked by Power: this would send or post on ${host}. Call confirm_send with the exact final text first and act only after APPROVED. (Clicks need an "element" description; page scripts are not allowed on this site.)`;
+  if (!a.target)
+    return `Blocked by Power: the approved recipient has no unambiguous target. Call confirm_send again with the exact target URL in recipient and the exact final text.`;
+  const current = sendTarget(url);
+  if (!current || current.host !== a.target.host || !(current.path === a.target.path || current.path.startsWith(a.target.path + '/')))
+    return `Blocked by Power: the current page does not match the approved recipient target. Call confirm_send again with the exact target URL and final text.`;
   const bad = s.typed.find((t) => !a.text.includes(t));
   if (bad) return `Blocked by Power: text entered on ${host} ("${bad.slice(0, 60)}") is not part of the text the user approved. Call confirm_send again with the exact final text.`;
   a.uses++; s.typed = [];
